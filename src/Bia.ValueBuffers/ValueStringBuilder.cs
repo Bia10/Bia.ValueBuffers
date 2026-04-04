@@ -1,0 +1,495 @@
+using System.Buffers;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace Bia.ValueBuffers;
+
+/// <summary>
+/// Stack-allocated, <see cref="ArrayPool{T}"/>-backed string builder for zero-allocation
+/// intermediate string assembly.
+/// </summary>
+/// <remarks>
+/// Uses a caller-supplied initial <see cref="Span{T}"/> (typically <c>stackalloc char[N]</c>)
+/// as the first backing store. When that span is exhausted the builder transparently graduates
+/// to a rented <see cref="ArrayPool{T}"/> buffer, doubling capacity on each grow.
+/// <para>
+/// <b>Lifetime:</b> <see cref="ToString()"/> materializes the result <em>and</em> disposes the
+/// builder. Call <see cref="Clear()"/> instead when you want to reuse the buffer.
+/// </para>
+/// <para>
+/// <b>Performance tip:</b> if you know the approximate output size beforehand, call
+/// <see cref="EnsureCapacity"/> before the append loop to avoid intermediate grows.
+/// </para>
+/// </remarks>
+[StructLayout(LayoutKind.Auto)]
+public ref struct ValueStringBuilder
+{
+    private char[]? _arrayFromPool;
+    private Span<char> _chars;
+
+    /// <summary>
+    /// Initializes the builder with a caller-supplied initial buffer.
+    /// </summary>
+    /// <param name="initialBuffer">
+    /// The initial backing storage — typically a <c>stackalloc char[N]</c> span.
+    /// The builder takes ownership of this span for the duration of its lifetime.
+    /// </param>
+    public ValueStringBuilder(Span<char> initialBuffer)
+    {
+        _chars = initialBuffer;
+        Length = 0;
+    }
+
+    /// <summary>Number of characters currently written.</summary>
+    public int Length { readonly get; private set; }
+
+    /// <summary>Total capacity of the current backing buffer.</summary>
+    public readonly int Capacity => _chars.Length;
+
+    /// <summary>Appends a single character.</summary>
+    /// <param name="c">The character to append.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(char c)
+    {
+        if (Length >= _chars.Length)
+            Grow(1);
+        _chars[Length++] = c;
+    }
+
+    /// <summary>Appends a read-only span of characters.</summary>
+    /// <param name="value">The span to append. An empty span is a no-op.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(ReadOnlySpan<char> value)
+    {
+        if (value.IsEmpty)
+            return;
+        if (Length + value.Length > _chars.Length)
+            Grow(value.Length);
+        value.CopyTo(_chars[Length..]);
+        Length += value.Length;
+    }
+
+    /// <summary>Appends a string. A <see langword="null"/> value is a no-op.</summary>
+    /// <param name="value">The string to append, or <see langword="null"/>.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(string? value)
+    {
+        if (value is null)
+            return;
+        Append(value.AsSpan());
+    }
+
+    /// <summary>
+    /// Formats <paramref name="value"/> directly into the backing buffer without allocating a
+    /// temporary string.
+    /// </summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="format">
+    /// An optional standard numeric format string (e.g. <c>"N0"</c>, <c>"X"</c>). Pass
+    /// <see langword="default"/> (or omit) for the default format.
+    /// </param>
+    /// <param name="provider">
+    /// An optional culture-specific format provider. Pass <see langword="null"/> (or omit) to
+    /// use the current culture.
+    /// </param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(int value, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+    {
+        // sign + 10 digits = 11
+        const int MaxChars = 11;
+        if (Length + MaxChars > _chars.Length)
+            Grow(MaxChars);
+        value.TryFormat(_chars[Length..], out int written, format, provider);
+        Length += written;
+    }
+
+    /// <summary>
+    /// Formats <paramref name="value"/> directly into the backing buffer without allocating a
+    /// temporary string.
+    /// </summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="format">
+    /// An optional standard numeric format string (e.g. <c>"N0"</c>, <c>"X"</c>). Pass
+    /// <see langword="default"/> (or omit) for the default format.
+    /// </param>
+    /// <param name="provider">
+    /// An optional culture-specific format provider. Pass <see langword="null"/> (or omit) to
+    /// use the current culture.
+    /// </param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(uint value, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+    {
+        // 10 digits
+        const int MaxChars = 10;
+        if (Length + MaxChars > _chars.Length)
+            Grow(MaxChars);
+        value.TryFormat(_chars[Length..], out int written, format, provider);
+        Length += written;
+    }
+
+    /// <summary>
+    /// Formats <paramref name="value"/> directly into the backing buffer without allocating a
+    /// temporary string.
+    /// </summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="format">
+    /// An optional standard numeric format string (e.g. <c>"N0"</c>, <c>"X"</c>). Pass
+    /// <see langword="default"/> (or omit) for the default format.
+    /// </param>
+    /// <param name="provider">
+    /// An optional culture-specific format provider. Pass <see langword="null"/> (or omit) to
+    /// use the current culture.
+    /// </param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(long value, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+    {
+        // sign + 19 digits = 20
+        const int MaxChars = 20;
+        if (Length + MaxChars > _chars.Length)
+            Grow(MaxChars);
+        value.TryFormat(_chars[Length..], out int written, format, provider);
+        Length += written;
+    }
+
+    /// <summary>
+    /// Formats <paramref name="value"/> directly into the backing buffer without allocating a
+    /// temporary string.
+    /// </summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="format">
+    /// An optional standard numeric format string (e.g. <c>"N0"</c>, <c>"X"</c>). Pass
+    /// <see langword="default"/> (or omit) for the default format.
+    /// </param>
+    /// <param name="provider">
+    /// An optional culture-specific format provider. Pass <see langword="null"/> (or omit) to
+    /// use the current culture.
+    /// </param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(ulong value, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+    {
+        // 20 digits
+        const int MaxChars = 20;
+        if (Length + MaxChars > _chars.Length)
+            Grow(MaxChars);
+        value.TryFormat(_chars[Length..], out int written, format, provider);
+        Length += written;
+    }
+
+    /// <summary>
+    /// Formats <paramref name="value"/> directly into the backing buffer without allocating a
+    /// temporary string.
+    /// </summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="format">
+    /// An optional standard numeric format string (e.g. <c>"N0"</c>, <c>"E"</c>). Pass
+    /// <see langword="default"/> (or omit) for the default format.
+    /// </param>
+    /// <param name="provider">
+    /// An optional culture-specific format provider. Pass <see langword="null"/> (or omit) to
+    /// use the current culture.
+    /// </param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(float value, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+    {
+        // sign + G9 digits + exponent = 16
+        const int MaxChars = 16;
+        if (Length + MaxChars > _chars.Length)
+            Grow(MaxChars);
+        value.TryFormat(_chars[Length..], out int written, format, provider);
+        Length += written;
+    }
+
+    /// <summary>
+    /// Formats <paramref name="value"/> directly into the backing buffer without allocating a
+    /// temporary string.
+    /// </summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="format">
+    /// An optional standard numeric format string (e.g. <c>"N0"</c>, <c>"E"</c>). Pass
+    /// <see langword="default"/> (or omit) for the default format.
+    /// </param>
+    /// <param name="provider">
+    /// An optional culture-specific format provider. Pass <see langword="null"/> (or omit) to
+    /// use the current culture.
+    /// </param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(double value, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+    {
+        // sign + G17 digits + exponent = 24; use 32 for safety
+        const int MaxChars = 32;
+        if (Length + MaxChars > _chars.Length)
+            Grow(MaxChars);
+        value.TryFormat(_chars[Length..], out int written, format, provider);
+        Length += written;
+    }
+
+    /// <summary>
+    /// Formats <paramref name="value"/> directly into the backing buffer without allocating a
+    /// temporary string.
+    /// </summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="format">
+    /// An optional standard numeric format string (e.g. <c>"N0"</c>, <c>"C"</c>). Pass
+    /// <see langword="default"/> (or omit) for the default format.
+    /// </param>
+    /// <param name="provider">
+    /// An optional culture-specific format provider. Pass <see langword="null"/> (or omit) to
+    /// use the current culture.
+    /// </param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(decimal value, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+    {
+        // sign + 29 digits + decimal point = 31; use 32
+        const int MaxChars = 32;
+        if (Length + MaxChars > _chars.Length)
+            Grow(MaxChars);
+        value.TryFormat(_chars[Length..], out int written, format, provider);
+        Length += written;
+    }
+
+    /// <summary>
+    /// Formats any <see cref="ISpanFormattable"/> value directly into the backing buffer
+    /// without allocating a temporary string.
+    /// </summary>
+    /// <typeparam name="T">
+    /// Any type that implements <see cref="ISpanFormattable"/>, such as <see cref="Guid"/>,
+    /// <see cref="DateTime"/>, <see cref="TimeSpan"/>, or a custom struct.
+    /// Use this overload for types not covered by the typed overloads.
+    /// </typeparam>
+    /// <param name="value">The value to format.</param>
+    /// <param name="format">
+    /// An optional format string passed to <see cref="ISpanFormattable.TryFormat"/>. Pass
+    /// <see langword="default"/> (or omit) for the default format.
+    /// </param>
+    /// <param name="provider">
+    /// An optional culture-specific format provider. Pass <see langword="null"/> (or omit) to
+    /// use the current culture.
+    /// </param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append<T>(T value, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+        where T : ISpanFormattable
+    {
+        // Fast path: try to format into the remaining space directly.
+        if (value.TryFormat(_chars[Length..], out int written, format, provider))
+        {
+            Length += written;
+            return;
+        }
+        AppendSpanFormattableSlow(value, format, provider);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void AppendSpanFormattableSlow<T>(T value, ReadOnlySpan<char> format, IFormatProvider? provider)
+        where T : ISpanFormattable
+    {
+        // Keep doubling until TryFormat succeeds.
+        int written;
+        Grow(32);
+        while (!value.TryFormat(_chars[Length..], out written, format, provider))
+            Grow(_chars.Length);
+        Length += written;
+    }
+
+    /// <summary>
+    /// Appends a platform-appropriate newline (<see cref="Environment.NewLine"/>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendLine() => Append(Environment.NewLine.AsSpan());
+
+    /// <summary>
+    /// Appends <paramref name="value"/> followed by a platform-appropriate newline
+    /// (<see cref="Environment.NewLine"/>).
+    /// A <see langword="null"/> value appends only the newline.
+    /// </summary>
+    /// <param name="value">The string to append, or <see langword="null"/>.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendLine(string? value)
+    {
+        Append(value);
+        Append(Environment.NewLine.AsSpan());
+    }
+
+    /// <summary>
+    /// Appends <paramref name="value"/> followed by a platform-appropriate newline
+    /// (<see cref="Environment.NewLine"/>).
+    /// </summary>
+    /// <param name="value">The span of characters to append.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendLine(ReadOnlySpan<char> value)
+    {
+        Append(value);
+        Append(Environment.NewLine.AsSpan());
+    }
+
+    /// <summary>
+    /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>.
+    /// Null elements are treated as empty strings (the separator is still emitted), matching
+    /// the behavior of <see cref="string.Join(char, string[])"/>.
+    /// </summary>
+    /// <param name="separator">The character placed between consecutive elements.</param>
+    /// <param name="values">The sequence of strings to join.</param>
+    public void AppendJoin(char separator, IEnumerable<string?> values)
+    {
+        bool first = true;
+        foreach (var v in values)
+        {
+            if (!first)
+                Append(separator);
+            if (v is not null)
+                Append(v);
+            first = false;
+        }
+    }
+
+    /// <summary>
+    /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>.
+    /// Null elements are treated as empty strings (the separator is still emitted), matching
+    /// the behavior of <see cref="string.Join(char, string[])"/>.
+    /// </summary>
+    /// <param name="separator">The string placed between consecutive elements.</param>
+    /// <param name="values">The sequence of strings to join.</param>
+    public void AppendJoin(ReadOnlySpan<char> separator, IEnumerable<string?> values)
+    {
+        bool first = true;
+        foreach (var v in values)
+        {
+            if (!first)
+                Append(separator);
+            if (v is not null)
+                Append(v);
+            first = false;
+        }
+    }
+
+    /// <summary>
+    /// Appends each element from a span of strings separated by <paramref name="separator"/>.
+    /// Null elements are treated as empty strings (the separator is still emitted), matching
+    /// the behavior of <see cref="string.Join(char, string[])"/>.
+    /// </summary>
+    /// <param name="separator">The character placed between consecutive elements.</param>
+    /// <param name="values">The span of strings to join.</param>
+    public void AppendJoin(char separator, ReadOnlySpan<string?> values)
+    {
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (i > 0)
+                Append(separator);
+            if (values[i] is { } s)
+                Append(s);
+        }
+    }
+
+    /// <summary>
+    /// Appends each element from a span of strings separated by <paramref name="separator"/>.
+    /// Null elements are treated as empty strings (the separator is still emitted), matching
+    /// the behavior of <see cref="string.Join(char, string[])"/>.
+    /// </summary>
+    /// <param name="separator">The string placed between consecutive elements.</param>
+    /// <param name="values">The span of strings to join.</param>
+    public void AppendJoin(ReadOnlySpan<char> separator, ReadOnlySpan<string?> values)
+    {
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (i > 0)
+                Append(separator);
+            if (values[i] is { } s)
+                Append(s);
+        }
+    }
+
+    /// <summary>
+    /// Ensures the backing buffer has at least <paramref name="capacity"/> characters of total
+    /// capacity. Call this before an append loop when the final size is known upfront to avoid
+    /// repeated grows and their associated copy cost.
+    /// </summary>
+    /// <param name="capacity">The minimum total number of characters the buffer must hold.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="capacity"/> is negative.
+    /// </exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void EnsureCapacity(int capacity)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(capacity);
+        if (capacity > _chars.Length)
+            Grow(capacity - Length);
+    }
+
+    /// <summary>
+    /// Returns a read-only view of the characters written so far without allocating or
+    /// disposing the builder.
+    /// </summary>
+    /// <returns>
+    /// A <see cref="ReadOnlySpan{T}"/> over the characters accumulated so far.
+    /// The span is valid only for the lifetime of this builder.
+    /// </returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly ReadOnlySpan<char> AsSpan() => _chars[..Length];
+
+    /// <summary>
+    /// Writes the accumulated characters directly to <paramref name="writer"/> without
+    /// materializing a heap string.
+    /// </summary>
+    /// <param name="writer">The destination <see cref="TextWriter"/>.</param>
+    /// <remarks>
+    /// Use this in <c>Dump(TextWriter)</c> overloads to avoid the intermediate string
+    /// allocation that <see cref="ToString()"/> produces.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly void WriteTo(TextWriter writer) => writer.Write(AsSpan());
+
+    /// <summary>
+    /// Resets the builder to empty, retaining the current backing buffer for reuse.
+    /// Does not return any rented <see cref="ArrayPool{T}"/> buffer.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Clear() => Length = 0;
+
+    /// <summary>
+    /// Materializes the accumulated characters into a new <see cref="string"/> and releases any
+    /// rented <see cref="ArrayPool{T}"/> buffer back to the pool.
+    /// </summary>
+    /// <returns>A new string containing all characters appended so far.</returns>
+    /// <remarks>
+    /// This method disposes the builder. Do not use it after calling <see cref="ToString()"/>.
+    /// To reuse the builder, call <see cref="Clear()"/> instead.
+    /// </remarks>
+    public override string ToString()
+    {
+        string s = new(_chars[..Length]);
+        Dispose();
+        return s;
+    }
+
+    /// <summary>
+    /// Releases any <see cref="ArrayPool{T}"/> buffer rented by this builder and zeroes the
+    /// internal span reference.
+    /// </summary>
+    /// <remarks>
+    /// Calling <see cref="Dispose()"/> explicitly is only necessary when the builder is
+    /// abandoned before <see cref="ToString()"/> is called (for example, in an early-exit
+    /// path). <see cref="ToString()"/> calls <see cref="Dispose()"/> automatically.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Dispose()
+    {
+        char[]? toReturn = _arrayFromPool;
+        // Zero both fields before returning to pool so a stale reference to this
+        // struct cannot read from recycled memory (use-after-free defence).
+        _arrayFromPool = null;
+        _chars = default;
+        if (toReturn is not null)
+            ArrayPool<char>.Shared.Return(toReturn);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void Grow(int additionalCapacityBeyondPos)
+    {
+        int newCapacity = Math.Max(Length + additionalCapacityBeyondPos, _chars.Length * 2);
+        char[] newArray = ArrayPool<char>.Shared.Rent(newCapacity);
+        _chars[..Length].CopyTo(newArray);
+        char[]? toReturn = _arrayFromPool;
+        _chars = _arrayFromPool = newArray;
+        if (toReturn is not null)
+            ArrayPool<char>.Shared.Return(toReturn);
+    }
+}
