@@ -11,9 +11,14 @@ public class TestBench
     public int Count { get; set; }
 
     [Benchmark(Baseline = true)]
-    public void BiaValueBuffers______()
+    public string BiaValueBuffers_StringBuilder()
     {
-        // Baseline: call the core operation you're benchmarking
-        ValueBuffers.Empty();
+        Span<char> buf = stackalloc char[64];
+        var sb = new ValueStringBuilder(buf);
+        sb.Append("Hello");
+        sb.Append(", ");
+        sb.Append("World");
+        sb.Append('!');
+        return sb.ToString();
     }
 }

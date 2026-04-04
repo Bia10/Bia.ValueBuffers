@@ -366,4 +366,82 @@ public sealed class ValueRingBufferTests
 
         await Assert.That(Run).ThrowsExactly<ArgumentException>();
     }
+
+    [Test]
+    public async Task CopyTo_EmptyBuffer_CopiesNothing()
+    {
+        static int[] Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            int[] dest = new int[4];
+            rb.CopyTo(dest); // Count == 0 → firstLen == 0, no segments copied
+            return dest;
+        }
+
+        int[] result = Run();
+        await Assert.That(result[0]).IsEqualTo(0);
+        await Assert.That(result[1]).IsEqualTo(0);
+    }
+
+    // ── Write(ReadOnlySpan<T>) with wrap-around ───────────────────────────────
+
+    [Test]
+    public async Task WriteSpan_PartialFill_ThenBulkWrap_CorrectOrder()
+    {
+        // Start with 1 existing element so head is at index 1.
+        // Bulk-write 3 elements to a capacity-3 buffer:
+        // segment 1: slots [1..2], segment 2: slot [0] — head wraps.
+        static (int, int, int) Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[3]);
+            rb.Write(0); // head moves to 1
+            rb.Read(); // tail moves to 1, count=0
+            // Now head=1, tail=1, count=0.
+            rb.Write(new[] { 10, 20, 30 }); // fills slots 1,2,0 with wrap
+            return (rb.Read(), rb.Read(), rb.Read());
+        }
+
+        var (a, b, c) = Run();
+        await Assert.That(a).IsEqualTo(10);
+        await Assert.That(b).IsEqualTo(20);
+        await Assert.That(c).IsEqualTo(30);
+    }
+
+    [Test]
+    public async Task WriteSpan_ExceedsCapacity_WithExistingElements_RetainsLastN()
+    {
+        // Write 2 individual elements, then bulk-write 5 (> capacity 3).
+        // Only the last 3 of the bulk survive; original 2 are gone.
+        static (int, int, int) Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[3]);
+            rb.Write(1);
+            rb.Write(2);
+            rb.Write(new[] { 10, 20, 30, 40, 50 }); // capacity=3 → last 3 survive
+            return (rb.Read(), rb.Read(), rb.Read());
+        }
+
+        var (a, b, c) = Run();
+        await Assert.That(a).IsEqualTo(30);
+        await Assert.That(b).IsEqualTo(40);
+        await Assert.That(c).IsEqualTo(50);
+    }
+
+    // ── Write(ReadOnlySpan<T>) empty span is a no-op ──────────────────────────
+
+    [Test]
+    public async Task WriteSpan_Empty_IsNoOp()
+    {
+        static (int count, int val) Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            rb.Write(7);
+            rb.Write(ReadOnlySpan<int>.Empty); // no-op
+            return (rb.Count, rb.Read());
+        }
+
+        var (count, val) = Run();
+        await Assert.That(count).IsEqualTo(1);
+        await Assert.That(val).IsEqualTo(7);
+    }
 }

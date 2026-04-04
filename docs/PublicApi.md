@@ -14,10 +14,7 @@
 [assembly: System.Runtime.Versioning.TargetFramework(".NETCoreApp,Version=v10.0", FrameworkDisplayName=".NET 10.0")]
 namespace Bia.ValueBuffers
 {
-    public static class ValueBuffers
-    {
-        public static void Empty() { }
-    }
+    public static class ValueBuffers { }
     public ref struct ValueRingBuffer<T>
     {
         public ValueRingBuffer(System.Span<T> buffer) { }

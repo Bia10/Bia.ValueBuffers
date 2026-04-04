@@ -32,9 +32,27 @@ public partial class ReadMeTest
     [Test]
     public void ReadMeTest_()
     {
-        // REPLACE THIS with actual example calls to your library.
-        // This exact method body will appear in the README "## Example" section.
-        ValueBuffers.Empty();
+        // ValueStringBuilder — stack-first string building, zero allocation on the happy path
+        Span<char> buf = stackalloc char[128];
+        var sb = new ValueStringBuilder(buf);
+        sb.Append("Hello");
+        sb.Append(", ");
+        sb.Append("World");
+        sb.Append('!');
+        string greeting = sb.ToString(); // disposes builder and returns pooled memory
+
+        // ValueRingBuffer<T> — fixed-capacity circular buffer backed by stackalloc
+        Span<int> ring = stackalloc int[4];
+        var rb = new ValueRingBuffer<int>(ring);
+        rb.Write(1);
+        rb.Write(2);
+        rb.Write(3);
+        rb.Write(4);
+        rb.Write(5); // buffer is full — overwrites oldest element (1)
+        int oldest = rb.Read(); // returns 2 (FIFO)
+
+        _ = greeting;
+        _ = oldest;
     }
 
     // ─────────────────────────────────────────────────────────────

@@ -1,11 +1,12 @@
+using System.IO;
 using Bia.ValueBuffers;
 
 namespace Bia.ValueBuffers.Test;
 
 /// <summary>
-/// Tests for <see cref="ValueStringBuilder"/> covering the branches not reachable
-/// through the public API: <c>Append(char)</c> with buffer growth, <c>Append(string?)</c>
-/// with null, and the double-Grow path that returns the first rented array.
+/// Tests for <see cref="ValueStringBuilder"/> covering the public surface and all
+/// branches: buffer growth, null/empty guards, numeric formatting overloads,
+/// AppendJoin variants, EnsureCapacity, and the ISpanFormattable slow-grow path.
 /// </summary>
 public sealed class ValueStringBuilderTests
 {
@@ -130,6 +131,50 @@ public sealed class ValueStringBuilderTests
         await Assert.That(GetCapacity()).IsEqualTo(32);
     }
 
+    // ── EnsureCapacity ────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task EnsureCapacity_BelowCurrentCapacity_NoGrow()
+    {
+        static int Run()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.EnsureCapacity(32); // less than 64 → no grow
+            int cap = vsb.Capacity;
+            vsb.Dispose();
+            return cap;
+        }
+
+        await Assert.That(Run()).IsEqualTo(64);
+    }
+
+    [Test]
+    public async Task EnsureCapacity_AboveCurrentCapacity_GrowsBuffer()
+    {
+        static int Run()
+        {
+            var vsb = new ValueStringBuilder(new char[4]);
+            vsb.EnsureCapacity(128); // forces a grow
+            int cap = vsb.Capacity;
+            vsb.Dispose();
+            return cap;
+        }
+
+        await Assert.That(Run()).IsGreaterThanOrEqualTo(128);
+    }
+
+    [Test]
+    public async Task EnsureCapacity_Negative_ThrowsArgumentOutOfRangeException()
+    {
+        static void Run()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.EnsureCapacity(-1);
+        }
+
+        await Assert.That(Run).ThrowsExactly<ArgumentOutOfRangeException>();
+    }
+
     // ── AppendLine ────────────────────────────────────────────────────────────
 
     [Test]
@@ -203,6 +248,143 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Write()).IsEqualTo("hello world");
+    }
+
+    // ── Append numeric types ──────────────────────────────────────────────────
+
+    [Test]
+    public async Task AppendInt_FormatsCorrectly()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.Append(-42);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("-42");
+    }
+
+    [Test]
+    public async Task AppendInt_WithFormat_FormatsCorrectly()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.Append(255, "X");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("FF");
+    }
+
+    [Test]
+    public async Task AppendUInt_FormatsCorrectly()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.Append(4294967295u);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("4294967295");
+    }
+
+    [Test]
+    public async Task AppendLong_FormatsCorrectly()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.Append(-9000000000L);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("-9000000000");
+    }
+
+    [Test]
+    public async Task AppendULong_FormatsCorrectly()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.Append(18446744073709551615uL);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("18446744073709551615");
+    }
+
+    [Test]
+    public async Task AppendFloat_FormatsCorrectly()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            // Pass InvariantCulture so the test is locale-independent.
+            vsb.Append(3.14f, provider: System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("3.14");
+    }
+
+    [Test]
+    public async Task AppendDouble_FormatsCorrectly()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.Append(2.718281828d, provider: System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("2.718281828");
+    }
+
+    [Test]
+    public async Task AppendDecimal_FormatsCorrectly()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.Append(123.456m, provider: System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("123.456");
+    }
+
+    // ── Append numeric types — buffer overflow (triggers Grow) ───────────────
+
+    [Test]
+    public async Task AppendInt_ExceedsBuffer_GrowsAndFormatsCorrectly()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[4]);
+            vsb.Append("ABCD"); // fill initial buffer; next Append must grow
+            vsb.Append(-9999);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("ABCD-9999");
+    }
+
+    [Test]
+    public async Task AppendLong_ExceedsBuffer_GrowsAndFormatsCorrectly()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[4]);
+            vsb.Append("ABCD");
+            vsb.Append(long.MinValue);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("ABCD" + long.MinValue.ToString());
     }
 
     // ── Append<T> (ISpanFormattable) ──────────────────────────────────────────
@@ -281,6 +463,20 @@ public sealed class ValueStringBuilderTests
     }
 
     [Test]
+    public async Task AppendJoin_SpanSeparator_Span_JoinsCorrectly()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            string?[] arr = ["one", "two", "three"];
+            vsb.AppendJoin(", ".AsSpan(), (ReadOnlySpan<string?>)arr);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("one, two, three");
+    }
+
+    [Test]
     public async Task AppendJoin_NullElement_TreatedAsEmptyString()
     {
         static string Build()
@@ -292,5 +488,19 @@ public sealed class ValueStringBuilderTests
 
         // Null is treated as empty string — separator is still emitted, matching string.Join.
         await Assert.That(Build()).IsEqualTo("a,,c");
+    }
+
+    [Test]
+    public async Task AppendJoin_SpanSeparator_NullElement_TreatedAsEmptyString()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            string?[] arr = ["a", null, "c"];
+            vsb.AppendJoin(":".AsSpan(), (ReadOnlySpan<string?>)arr);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("a::c");
     }
 }
