@@ -464,7 +464,8 @@ public sealed class ValueStringBuilderTests
             return vsb.ToString();
         }
 
-        await Assert.That(Build())
+        await Assert
+            .That(Build())
             .IsEqualTo("ABCD" + (3.14159f).ToString("F20", System.Globalization.CultureInfo.InvariantCulture));
     }
 
@@ -480,7 +481,8 @@ public sealed class ValueStringBuilderTests
             return vsb.ToString();
         }
 
-        await Assert.That(Build())
+        await Assert
+            .That(Build())
             .IsEqualTo("ABCD" + (3.141592653589793).ToString("F40", System.Globalization.CultureInfo.InvariantCulture));
     }
 
@@ -496,7 +498,8 @@ public sealed class ValueStringBuilderTests
             return vsb.ToString();
         }
 
-        await Assert.That(Build())
+        await Assert
+            .That(Build())
             .IsEqualTo("ABCD" + (123.456m).ToString("F40", System.Globalization.CultureInfo.InvariantCulture));
     }
 
