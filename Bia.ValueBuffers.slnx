@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="src/Bia.ValueBuffers/Bia.ValueBuffers.csproj" />
+  <Project Path="src/Bia.ValueBuffers.Test/Bia.ValueBuffers.Test.csproj" />
+  <Project Path="src/Bia.ValueBuffers.DocTest/Bia.ValueBuffers.DocTest.csproj" />
+  <Project Path="src/Bia.ValueBuffers.Benchmarks/Bia.ValueBuffers.Benchmarks.csproj" />
+  <Project Path="src/Bia.ValueBuffers.ComparisonBenchmarks/Bia.ValueBuffers.ComparisonBenchmarks.csproj" />
+  <Project Path="src/Bia.ValueBuffers.Tester/Bia.ValueBuffers.Tester.csproj" />
+</Solution>
