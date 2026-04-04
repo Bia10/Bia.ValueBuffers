@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    Workaround for MTP 2.1.0 bug: _MTPBeforeVSTest fires unconditionally on .NET 10 SDK
+    even when TestingPlatformDotnetTestSupport=true, causing dotnet test to fail.
+    When TestingPlatformDotnetTestSupport=true, VSTest is overridden to InvokeTestingPlatform
+    via Microsoft.Testing.Platform.MSBuild.VSTest.targets — the error guard is unnecessary.
+  -->
+  <Target
+    Name="_MTPBeforeVSTest"
+    BeforeTargets="VSTest"
+    Condition="'$(TestingPlatformDotnetTestSupport)' == 'true'"
+  ></Target>
+</Project>
