@@ -43,15 +43,13 @@ For more examples see [Example Catalogue](#example-catalogue).
 
 ## Benchmarks
 
-Benchmarks.
+Run `dotnet Build.cs comparison-bench` then `dotnet test` to populate results locally.
 
 ### Detailed Benchmarks
 
 #### Comparison Benchmarks
 
 ##### TestBench Benchmark Results
-
-###### Results will be populated here after running `dotnet Build.cs comparison-bench` then `dotnet test`
 
 ## Example Catalogue
 

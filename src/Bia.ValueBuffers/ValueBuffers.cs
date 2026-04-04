@@ -5,4 +5,4 @@ namespace Bia.ValueBuffers;
 /// Used by tooling (e.g. <c>typeof(ValueBuffers).Assembly</c>) to reference
 /// the assembly from test and documentation projects.
 /// </summary>
-public static partial class ValueBuffers { }
+internal static partial class ValueBuffers { }

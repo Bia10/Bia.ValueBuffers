@@ -99,8 +99,10 @@ public ref struct ValueStringBuilder
         const int MaxChars = 11;
         if (Length + MaxChars > _chars.Length)
             Grow(MaxChars);
-        value.TryFormat(_chars[Length..], out int written, format, provider);
-        Length += written;
+        if (value.TryFormat(_chars[Length..], out int written, format, provider))
+            Length += written;
+        else
+            AppendSpanFormattableSlow(value, format, provider);
     }
 
     /// <summary>
@@ -123,8 +125,10 @@ public ref struct ValueStringBuilder
         const int MaxChars = 10;
         if (Length + MaxChars > _chars.Length)
             Grow(MaxChars);
-        value.TryFormat(_chars[Length..], out int written, format, provider);
-        Length += written;
+        if (value.TryFormat(_chars[Length..], out int written, format, provider))
+            Length += written;
+        else
+            AppendSpanFormattableSlow(value, format, provider);
     }
 
     /// <summary>
@@ -147,8 +151,10 @@ public ref struct ValueStringBuilder
         const int MaxChars = 20;
         if (Length + MaxChars > _chars.Length)
             Grow(MaxChars);
-        value.TryFormat(_chars[Length..], out int written, format, provider);
-        Length += written;
+        if (value.TryFormat(_chars[Length..], out int written, format, provider))
+            Length += written;
+        else
+            AppendSpanFormattableSlow(value, format, provider);
     }
 
     /// <summary>
@@ -171,8 +177,10 @@ public ref struct ValueStringBuilder
         const int MaxChars = 20;
         if (Length + MaxChars > _chars.Length)
             Grow(MaxChars);
-        value.TryFormat(_chars[Length..], out int written, format, provider);
-        Length += written;
+        if (value.TryFormat(_chars[Length..], out int written, format, provider))
+            Length += written;
+        else
+            AppendSpanFormattableSlow(value, format, provider);
     }
 
     /// <summary>
@@ -195,8 +203,10 @@ public ref struct ValueStringBuilder
         const int MaxChars = 16;
         if (Length + MaxChars > _chars.Length)
             Grow(MaxChars);
-        value.TryFormat(_chars[Length..], out int written, format, provider);
-        Length += written;
+        if (value.TryFormat(_chars[Length..], out int written, format, provider))
+            Length += written;
+        else
+            AppendSpanFormattableSlow(value, format, provider);
     }
 
     /// <summary>
@@ -219,8 +229,10 @@ public ref struct ValueStringBuilder
         const int MaxChars = 32;
         if (Length + MaxChars > _chars.Length)
             Grow(MaxChars);
-        value.TryFormat(_chars[Length..], out int written, format, provider);
-        Length += written;
+        if (value.TryFormat(_chars[Length..], out int written, format, provider))
+            Length += written;
+        else
+            AppendSpanFormattableSlow(value, format, provider);
     }
 
     /// <summary>
@@ -243,8 +255,10 @@ public ref struct ValueStringBuilder
         const int MaxChars = 32;
         if (Length + MaxChars > _chars.Length)
             Grow(MaxChars);
-        value.TryFormat(_chars[Length..], out int written, format, provider);
-        Length += written;
+        if (value.TryFormat(_chars[Length..], out int written, format, provider))
+            Length += written;
+        else
+            AppendSpanFormattableSlow(value, format, provider);
     }
 
     /// <summary>

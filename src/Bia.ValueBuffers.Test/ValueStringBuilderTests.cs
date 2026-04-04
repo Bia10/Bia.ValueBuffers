@@ -387,6 +387,119 @@ public sealed class ValueStringBuilderTests
         await Assert.That(Build()).IsEqualTo("ABCD" + long.MinValue.ToString());
     }
 
+    // ── Append numeric types — custom format exceeding MaxChars ─────────────────
+    // When TryFormat fails because the formatted output exceeds the pre-grown
+    // MaxChars budget, the overload must fall back to AppendSpanFormattableSlow.
+
+    [Test]
+    public async Task AppendInt_CustomFormatExceedsMaxChars_FallsBackAndFormatsCorrectly()
+    {
+        // "N0" on int.MinValue → "-2,147,483,648" (14 chars) > MaxChars (11).
+        // Buffer is pre-filled so Grow fires and leaves exactly MaxChars free slots.
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[4]);
+            vsb.Append("ABCD");
+            vsb.Append(int.MinValue, "N0", System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("ABCD-2,147,483,648");
+    }
+
+    [Test]
+    public async Task AppendUint_CustomFormatExceedsMaxChars_FallsBackAndFormatsCorrectly()
+    {
+        // "N0" on uint.MaxValue → "4,294,967,295" (13 chars) > MaxChars (10).
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[4]);
+            vsb.Append("ABCD");
+            vsb.Append(uint.MaxValue, "N0", System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("ABCD4,294,967,295");
+    }
+
+    [Test]
+    public async Task AppendLong_CustomFormatExceedsMaxChars_FallsBackAndFormatsCorrectly()
+    {
+        // "N0" on long.MinValue → "-9,223,372,036,854,775,808" (26 chars) > MaxChars (20).
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[4]);
+            vsb.Append("ABCD");
+            vsb.Append(long.MinValue, "N0", System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("ABCD-9,223,372,036,854,775,808");
+    }
+
+    [Test]
+    public async Task AppendUlong_CustomFormatExceedsMaxChars_FallsBackAndFormatsCorrectly()
+    {
+        // "N0" on ulong.MaxValue → "18,446,744,073,709,551,615" (26 chars) > MaxChars (20).
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[4]);
+            vsb.Append("ABCD");
+            vsb.Append(ulong.MaxValue, "N0", System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("ABCD18,446,744,073,709,551,615");
+    }
+
+    [Test]
+    public async Task AppendFloat_CustomFormatExceedsMaxChars_FallsBackAndFormatsCorrectly()
+    {
+        // "F20" on a float → 23 chars > MaxChars (16).
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[4]);
+            vsb.Append("ABCD");
+            vsb.Append(3.14159f, "F20", System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build())
+            .IsEqualTo("ABCD" + (3.14159f).ToString("F20", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Test]
+    public async Task AppendDouble_CustomFormatExceedsMaxChars_FallsBackAndFormatsCorrectly()
+    {
+        // "F40" on a double → 42 chars > MaxChars (32).
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[4]);
+            vsb.Append("ABCD");
+            vsb.Append(3.141592653589793, "F40", System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build())
+            .IsEqualTo("ABCD" + (3.141592653589793).ToString("F40", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Test]
+    public async Task AppendDecimal_CustomFormatExceedsMaxChars_FallsBackAndFormatsCorrectly()
+    {
+        // "F40" on decimal.MaxValue → well over 32 chars > MaxChars (32).
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[4]);
+            vsb.Append("ABCD");
+            vsb.Append(123.456m, "F40", System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build())
+            .IsEqualTo("ABCD" + (123.456m).ToString("F40", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     // ── Append<T> (ISpanFormattable) ──────────────────────────────────────────
 
     [Test]
