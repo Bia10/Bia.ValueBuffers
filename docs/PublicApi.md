@@ -38,6 +38,7 @@ namespace Bia.ValueBuffers
         public void Write(byte value) { }
         public void WriteAsciiEncoded(System.ReadOnlySpan<char> value) { }
         public void WriteDoubleLittleEndian(double value) { }
+        public void WriteEncoded(System.ReadOnlySpan<char> value, System.Text.Encoding encoding) { }
         public void WriteInt16LittleEndian(short value) { }
         public void WriteInt32LittleEndian(int value) { }
         public void WriteInt32LittleEndianAll(System.ReadOnlySpan<int> values) { }
@@ -122,6 +123,7 @@ namespace Bia.ValueBuffers
         public void EnsureCapacity(int capacity) { }
         public override string ToString() { }
         public void TrimEnd(char trimChar) { }
+        public void WriteEncodedTo(System.Text.Encoding encoding, ref Bia.ValueBuffers.ValueByteBuffer buffer) { }
         public void WriteTo(System.IO.TextWriter writer) { }
     }
     public ref struct ValueTokenizer

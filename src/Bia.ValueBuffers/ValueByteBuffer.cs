@@ -92,6 +92,25 @@ public ref struct ValueByteBuffer
         Length += byteCount;
     }
 
+    /// <summary>
+    /// Encodes <paramref name="value"/> with <paramref name="encoding"/> and writes the
+    /// resulting bytes into the buffer without allocating an intermediate <see cref="string"/>
+    /// or <c>byte[]</c>.
+    /// </summary>
+    /// <param name="value">The characters to encode. An empty span is a no-op.</param>
+    /// <param name="encoding">The text encoding to use.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteEncoded(ReadOnlySpan<char> value, Encoding encoding)
+    {
+        ArgumentNullException.ThrowIfNull(encoding);
+        if (value.IsEmpty)
+            return;
+
+        int byteCount = encoding.GetByteCount(value);
+        int written = encoding.GetBytes(value, GetWritableSpan(byteCount));
+        AdvanceLength(written);
+    }
+
     /// <summary>Writes a <see cref="ushort"/> in little-endian byte order.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteUInt16LittleEndian(ushort value)

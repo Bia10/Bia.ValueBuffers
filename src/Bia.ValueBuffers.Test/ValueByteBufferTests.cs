@@ -1,4 +1,5 @@
 ﻿using System.Buffers.Binary;
+using System.Text;
 using Bia.ValueBuffers;
 
 namespace Bia.ValueBuffers.Test;
@@ -564,6 +565,60 @@ public sealed class ValueByteBufferTests
         }
 
         await Assert.That(Run()).IsEqualTo(7);
+    }
+
+    // ── WriteEncoded ──────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task WriteEncoded_Utf8Text_BytesMatchEncodingOutput()
+    {
+        static byte[] Run()
+        {
+            var buf = new ValueByteBuffer(new byte[4]);
+            buf.WriteEncoded("Hello caf\u00E9".AsSpan(), Encoding.UTF8);
+            return buf.ToArray();
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(Encoding.UTF8.GetBytes("Hello caf\u00E9"));
+    }
+
+    [Test]
+    public async Task WriteEncoded_NonUtf8Encoding_AppendsToExistingBytes()
+    {
+        static byte[] Run()
+        {
+            var buf = new ValueByteBuffer(new byte[4]);
+            buf.Write((byte)0xFF);
+            buf.WriteEncoded("Caf\u00E9".AsSpan(), Encoding.Latin1);
+            return buf.ToArray();
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(new byte[] { 0xFF, (byte)'C', (byte)'a', (byte)'f', 0xE9 });
+    }
+
+    [Test]
+    public async Task WriteEncoded_EmptySpan_IsNoOp()
+    {
+        static int Run()
+        {
+            var buf = new ValueByteBuffer(new byte[8]);
+            buf.WriteEncoded(ReadOnlySpan<char>.Empty, Encoding.UTF8);
+            return buf.Length;
+        }
+
+        await Assert.That(Run()).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task WriteEncoded_NullEncoding_ThrowsArgumentNullException()
+    {
+        static void Run()
+        {
+            var buf = new ValueByteBuffer(new byte[8]);
+            buf.WriteEncoded("abc".AsSpan(), null!);
+        }
+
+        await Assert.That(Run).ThrowsExactly<ArgumentNullException>();
     }
 
     // ── WriteInt32LittleEndianAll ─────────────────────────────────────────────

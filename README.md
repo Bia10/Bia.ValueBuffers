@@ -146,9 +146,20 @@ sb4.Append("0x");
 sb4.AppendHex(0xDEADBEEFu);
 string hex = sb4.ToString(); // "0xDEADBEEF"
 
+// WriteEncodedTo: bridge staged text directly into a caller-owned byte buffer
+Span<char> buf5 = stackalloc char[32];
+var sb5 = new ValueStringBuilder(buf5);
+sb5.Append("Caf\u00E9");
+Span<byte> bytes = stackalloc byte[16];
+using var bb = new ValueByteBuffer(bytes);
+sb5.WriteEncodedTo(Encoding.UTF8, ref bb);
+ReadOnlySpan<byte> utf8 = bb.WrittenSpan; // [43 61 66 C3 A9]
+sb5.Dispose();
+
 _ = result;
 _ = joined;
 _ = hex;
+_ = utf8;
 ```
 
 ### Example - ValueRingBuffer
@@ -199,8 +210,16 @@ bb.Write((byte)0xFF); // 1 byte:  flags
 int length = bb.Length; // 15 — zero heap allocations so far
 byte[] copy = bb.ToArray(); // snapshot to heap only when needed
 
+// WriteEncoded: append encoded text directly to the byte buffer with any Encoding
+Span<byte> buf2 = stackalloc byte[32];
+using var bb2 = new ValueByteBuffer(buf2);
+bb2.Write((byte)0x01); // record type
+bb2.WriteEncoded("Caf\u00E9".AsSpan(), Encoding.Latin1);
+ReadOnlySpan<byte> encoded = bb2.WrittenSpan; // [01 43 61 66 E9]
+
 _ = length;
 _ = copy;
+_ = encoded;
 ```
 
 ### Example - ValueTokenizer

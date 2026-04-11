@@ -1,6 +1,7 @@
 ﻿using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Bia.ValueBuffers;
 
@@ -715,6 +716,24 @@ public ref struct ValueStringBuilder
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly void WriteTo(TextWriter writer) => writer.Write(AsSpan());
+
+    /// <summary>
+    /// Encodes the accumulated characters with <paramref name="encoding"/> and appends the
+    /// resulting bytes to <paramref name="buffer"/>.
+    /// </summary>
+    /// <param name="encoding">The text encoding to use.</param>
+    /// <param name="buffer">The destination byte buffer.</param>
+    /// <remarks>
+    /// Use this when a text payload is staged in a <see cref="ValueStringBuilder"/> but the
+    /// final sink is byte-oriented. This avoids repeating the byte-count, grow, copy, and
+    /// length-advance sequence at each call site.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly void WriteEncodedTo(Encoding encoding, ref ValueByteBuffer buffer)
+    {
+        ArgumentNullException.ThrowIfNull(encoding);
+        buffer.WriteEncoded(AsSpan(), encoding);
+    }
 
     /// <summary>
     /// Resets the builder to empty, retaining the current backing buffer for reuse.

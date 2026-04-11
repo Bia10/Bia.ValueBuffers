@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.Text;
 using Bia.ValueBuffers;
 
 namespace Bia.ValueBuffers.Test;
@@ -248,6 +249,80 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Write()).IsEqualTo("hello world");
+    }
+
+    [Test]
+    public async Task WriteEncodedTo_EncodesWrittenSpanIntoByteBuffer()
+    {
+        static byte[] Write()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            vsb.Append("Hello caf\u00E9");
+
+            var buffer = new ValueByteBuffer(new byte[4]);
+            vsb.WriteEncodedTo(Encoding.UTF8, ref buffer);
+
+            byte[] result = buffer.ToArray();
+            vsb.Dispose();
+            buffer.Dispose();
+            return result;
+        }
+
+        await Assert.That(Write()).IsEquivalentTo(Encoding.UTF8.GetBytes("Hello caf\u00E9"));
+    }
+
+    [Test]
+    public async Task WriteEncodedTo_NonUtf8Encoding_AppendsToExistingBuffer()
+    {
+        static byte[] Write()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            vsb.Append("Caf\u00E9");
+
+            var buffer = new ValueByteBuffer(new byte[4]);
+            buffer.Write((byte)0x01);
+            vsb.WriteEncodedTo(Encoding.Latin1, ref buffer);
+
+            byte[] result = buffer.ToArray();
+            vsb.Dispose();
+            buffer.Dispose();
+            return result;
+        }
+
+        await Assert.That(Write()).IsEquivalentTo(new byte[] { 0x01, (byte)'C', (byte)'a', (byte)'f', 0xE9 });
+    }
+
+    [Test]
+    public async Task WriteEncodedTo_EmptyBuilder_IsNoOp()
+    {
+        static int Write()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            var buffer = new ValueByteBuffer(new byte[8]);
+
+            vsb.WriteEncodedTo(Encoding.UTF8, ref buffer);
+
+            int length = buffer.Length;
+            vsb.Dispose();
+            buffer.Dispose();
+            return length;
+        }
+
+        await Assert.That(Write()).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task WriteEncodedTo_NullEncoding_ThrowsArgumentNullException()
+    {
+        static void Write()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            var buffer = new ValueByteBuffer(new byte[8]);
+            vsb.Append("abc");
+            vsb.WriteEncodedTo(null!, ref buffer);
+        }
+
+        await Assert.That(Write).ThrowsExactly<ArgumentNullException>();
     }
 
     // ── Append numeric types ──────────────────────────────────────────────────

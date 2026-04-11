@@ -4,6 +4,13 @@ All notable changes to this project are documented in [GitHub Releases](https://
 
 This project uses [MinVer](https://github.com/adamralph/minver) for semantic versioning based on git tags.
 
+## [0.5.0] - 2026-04-11
+
+### Added
+
+- **`ValueByteBuffer.WriteEncoded(ReadOnlySpan<char>, Encoding)`** — encodes span-backed text directly into the byte buffer using any `Encoding` without allocating an intermediate `string` or `byte[]`.
+- **`ValueStringBuilder.WriteEncodedTo(Encoding, ref ValueByteBuffer)`** — builder-to-buffer bridge that appends the encoded `WrittenSpan` directly into a caller-owned `ValueByteBuffer`.
+
 ## [0.4.0] - 2026-04-11
 
 ### Added
