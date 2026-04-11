@@ -4,6 +4,16 @@ All notable changes to this project are documented in [GitHub Releases](https://
 
 This project uses [MinVer](https://github.com/adamralph/minver) for semantic versioning based on git tags.
 
+## [0.3.0] - 2026-04-11
+
+### Added
+
+- **`ValueByteBuffer.WriteAsciiEncoded(ReadOnlySpan<char>)`** — encodes characters as ASCII bytes directly into the buffer (1 byte per char). Eliminates the intermediate `byte[]` allocation previously required by `Encoding.ASCII.GetBytes(string)`. Non-ASCII characters produce the substitution byte `0x3F` (`'?'`), matching `Encoding.ASCII` behavior.
+- **`ValueByteBuffer.WriteInt32LittleEndianAll(ReadOnlySpan<int>)`** — writes a span of `int` values as a contiguous little-endian block with a single capacity check, replacing per-element loop patterns that each called `WriteInt32LittleEndian`.
+- **`ValueByteBuffer.WriteInt64LittleEndianAll(ReadOnlySpan<long>)`** — same as above for `long` values.
+- **`ValueStringBuilder.TrimEnd(char)`** — removes all trailing occurrences of the specified character from the written content. Enables the build-with-separator-then-strip pattern without a separate string allocation.
+- **`ValueStringBuilder.AppendHex(byte)`** — appends the two-digit uppercase hexadecimal representation of a byte (e.g. `0xDE` → `"DE"`) directly into the backing buffer. Replaces per-byte `$"{b:X2}"` interpolated-string allocations in hex-dump loops.
+
 ## [0.2.0] - 2026-04-11
 
 ### Added

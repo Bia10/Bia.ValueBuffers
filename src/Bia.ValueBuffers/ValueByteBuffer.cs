@@ -2,6 +2,7 @@
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Bia.ValueBuffers;
 
@@ -72,6 +73,25 @@ public ref struct ValueByteBuffer
         Length += data.Length;
     }
 
+    /// <summary>
+    /// Encodes <paramref name="value"/> as ASCII bytes and writes them into the buffer.
+    /// Each source character maps to exactly one byte. Non-ASCII characters produce the
+    /// ASCII substitution byte <c>0x3F</c> (<c>'?'</c>), matching the behavior of
+    /// <see cref="Encoding.ASCII"/>.
+    /// </summary>
+    /// <param name="value">The characters to ASCII-encode. An empty span is a no-op.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteAsciiEncoded(ReadOnlySpan<char> value)
+    {
+        if (value.IsEmpty)
+            return;
+        int byteCount = value.Length; // ASCII: exactly 1 byte per char
+        if (Length + byteCount > _bytes.Length)
+            Grow(byteCount);
+        Encoding.ASCII.GetBytes(value, _bytes[Length..]);
+        Length += byteCount;
+    }
+
     /// <summary>Writes a <see cref="ushort"/> in little-endian byte order.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteUInt16LittleEndian(ushort value)
@@ -136,6 +156,48 @@ public ref struct ValueByteBuffer
             Grow(Size);
         BinaryPrimitives.WriteInt64LittleEndian(_bytes[Length..], value);
         Length += Size;
+    }
+
+    /// <summary>
+    /// Writes all <see cref="int"/> values from <paramref name="values"/> in little-endian byte
+    /// order as a contiguous block. Equivalent to calling
+    /// <see cref="WriteInt32LittleEndian"/> for each element but performs a single capacity
+    /// check, making it significantly faster for batch writes.
+    /// </summary>
+    /// <param name="values">The values to write. An empty span is a no-op.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteInt32LittleEndianAll(ReadOnlySpan<int> values)
+    {
+        if (values.IsEmpty)
+            return;
+        int required = values.Length * sizeof(int);
+        if (Length + required > _bytes.Length)
+            Grow(required);
+        Span<byte> dest = _bytes[Length..];
+        for (int i = 0; i < values.Length; i++)
+            BinaryPrimitives.WriteInt32LittleEndian(dest[(i * sizeof(int))..], values[i]);
+        Length += required;
+    }
+
+    /// <summary>
+    /// Writes all <see cref="long"/> values from <paramref name="values"/> in little-endian byte
+    /// order as a contiguous block. Equivalent to calling
+    /// <see cref="WriteInt64LittleEndian"/> for each element but performs a single capacity
+    /// check, making it significantly faster for batch writes.
+    /// </summary>
+    /// <param name="values">The values to write. An empty span is a no-op.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteInt64LittleEndianAll(ReadOnlySpan<long> values)
+    {
+        if (values.IsEmpty)
+            return;
+        int required = values.Length * sizeof(long);
+        if (Length + required > _bytes.Length)
+            Grow(required);
+        Span<byte> dest = _bytes[Length..];
+        for (int i = 0; i < values.Length; i++)
+            BinaryPrimitives.WriteInt64LittleEndian(dest[(i * sizeof(long))..], values[i]);
+        Length += required;
     }
 
     /// <summary>Writes a <see cref="float"/> in little-endian byte order.</summary>

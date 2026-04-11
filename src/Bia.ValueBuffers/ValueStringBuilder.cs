@@ -312,6 +312,25 @@ public ref struct ValueStringBuilder
     }
 
     /// <summary>
+    /// Appends the two-digit uppercase hexadecimal representation of <paramref name="value"/>
+    /// (e.g. <c>0x0A</c> → <c>"0A"</c>, <c>0xFF</c> → <c>"FF"</c>) without allocating a
+    /// temporary string. Use this in hex-dump loops instead of <c>$"{b:X2}"</c>.
+    /// </summary>
+    /// <param name="value">The byte to format as two hex digits.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(byte value)
+    {
+        const int Chars = 2;
+        if (Length + Chars > _chars.Length)
+            Grow(Chars);
+        // "0123456789ABCDEF"u8 is a compile-time constant span — zero allocation.
+        ReadOnlySpan<byte> table = "0123456789ABCDEF"u8;
+        _chars[Length] = (char)table[value >> 4];
+        _chars[Length + 1] = (char)table[value & 0xF];
+        Length += Chars;
+    }
+
+    /// <summary>
     /// Appends a platform-appropriate newline (<see cref="Environment.NewLine"/>).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -504,6 +523,19 @@ public ref struct ValueStringBuilder
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Clear() => Length = 0;
+
+    /// <summary>
+    /// Removes all trailing occurrences of <paramref name="trimChar"/> from the written
+    /// characters. If the builder is empty or does not end with <paramref name="trimChar"/>,
+    /// this is a no-op.
+    /// </summary>
+    /// <param name="trimChar">The character to remove from the end.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void TrimEnd(char trimChar)
+    {
+        while (Length > 0 && _chars[Length - 1] == trimChar)
+            Length--;
+    }
 
     /// <summary>
     /// Materializes the accumulated characters into a new <see cref="string"/> and releases any
