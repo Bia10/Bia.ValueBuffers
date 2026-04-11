@@ -151,15 +151,17 @@ Span<char> buf5 = stackalloc char[32];
 var sb5 = new ValueStringBuilder(buf5);
 sb5.Append("Caf\u00E9");
 Span<byte> bytes = stackalloc byte[16];
-using var bb = new ValueByteBuffer(bytes);
+var bb = new ValueByteBuffer(bytes);
 sb5.WriteEncodedTo(Encoding.UTF8, ref bb);
 ReadOnlySpan<byte> utf8 = bb.WrittenSpan; // [43 61 66 C3 A9]
-sb5.Dispose();
 
 _ = result;
 _ = joined;
 _ = hex;
 _ = utf8;
+
+bb.Dispose();
+sb5.Dispose();
 ```
 
 ### Example - ValueRingBuffer
