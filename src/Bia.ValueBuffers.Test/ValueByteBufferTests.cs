@@ -510,4 +510,166 @@ public sealed class ValueByteBufferTests
 
         await Assert.That(Run()).IsEqualTo(double.MaxValue);
     }
+
+    // ── WriteAsciiEncoded ─────────────────────────────────────────────────────
+
+    [Test]
+    public async Task WriteAsciiEncoded_AsciiString_BytesMatchAsciiValues()
+    {
+        static byte[] Run()
+        {
+            var buf = new ValueByteBuffer(new byte[16]);
+            buf.WriteAsciiEncoded("Hello".AsSpan());
+            return buf.ToArray();
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(new byte[] { (byte)'H', (byte)'e', (byte)'l', (byte)'l', (byte)'o' });
+    }
+
+    [Test]
+    public async Task WriteAsciiEncoded_EmptySpan_IsNoOp()
+    {
+        static int Run()
+        {
+            var buf = new ValueByteBuffer(new byte[8]);
+            buf.WriteAsciiEncoded(ReadOnlySpan<char>.Empty);
+            return buf.Length;
+        }
+
+        await Assert.That(Run()).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task WriteAsciiEncoded_ForcesGrow_BytesPreserved()
+    {
+        static byte[] Run()
+        {
+            // 2-byte initial buffer, "ABCD" needs 4 bytes → forces Grow
+            var buf = new ValueByteBuffer(new byte[2]);
+            buf.WriteAsciiEncoded("ABCD".AsSpan());
+            return buf.ToArray();
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(new byte[] { (byte)'A', (byte)'B', (byte)'C', (byte)'D' });
+    }
+
+    [Test]
+    public async Task WriteAsciiEncoded_LengthEqualsCharCount()
+    {
+        static int Run()
+        {
+            var buf = new ValueByteBuffer(new byte[32]);
+            buf.WriteAsciiEncoded("Test123".AsSpan());
+            return buf.Length;
+        }
+
+        await Assert.That(Run()).IsEqualTo(7);
+    }
+
+    // ── WriteInt32LittleEndianAll ─────────────────────────────────────────────
+
+    [Test]
+    public async Task WriteInt32LittleEndianAll_ValuesMatchIndividualWrites()
+    {
+        static (byte[] batch, byte[] individual) Run()
+        {
+            int[] values = [-1, 0, 1, int.MaxValue, int.MinValue];
+
+            var bufBatch = new ValueByteBuffer(new byte[64]);
+            bufBatch.WriteInt32LittleEndianAll(values.AsSpan());
+
+            var bufIndividual = new ValueByteBuffer(new byte[64]);
+            foreach (int v in values)
+                bufIndividual.WriteInt32LittleEndian(v);
+
+            return (bufBatch.ToArray(), bufIndividual.ToArray());
+        }
+
+        var (batch, individual) = Run();
+        await Assert.That(batch).IsEquivalentTo(individual);
+    }
+
+    [Test]
+    public async Task WriteInt32LittleEndianAll_EmptySpan_IsNoOp()
+    {
+        static int Run()
+        {
+            var buf = new ValueByteBuffer(new byte[8]);
+            buf.WriteInt32LittleEndianAll(ReadOnlySpan<int>.Empty);
+            return buf.Length;
+        }
+
+        await Assert.That(Run()).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task WriteInt32LittleEndianAll_ForcesGrow_ValuesPreserved()
+    {
+        static byte[] Run()
+        {
+            // 1-byte initial buffer, 3 ints = 12 bytes → forces Grow
+            var buf = new ValueByteBuffer(new byte[1]);
+            buf.WriteInt32LittleEndianAll(new int[] { 1, 2, 3 }.AsSpan());
+            return buf.ToArray();
+        }
+
+        var result = Run();
+        await Assert.That(result.Length).IsEqualTo(12);
+        await Assert.That(BinaryPrimitives.ReadInt32LittleEndian(result.AsSpan(0, 4))).IsEqualTo(1);
+        await Assert.That(BinaryPrimitives.ReadInt32LittleEndian(result.AsSpan(4, 4))).IsEqualTo(2);
+        await Assert.That(BinaryPrimitives.ReadInt32LittleEndian(result.AsSpan(8, 4))).IsEqualTo(3);
+    }
+
+    // ── WriteInt64LittleEndianAll ─────────────────────────────────────────────
+
+    [Test]
+    public async Task WriteInt64LittleEndianAll_ValuesMatchIndividualWrites()
+    {
+        static (byte[] batch, byte[] individual) Run()
+        {
+            long[] values = [-1L, 0L, 1L, long.MaxValue, long.MinValue];
+
+            var bufBatch = new ValueByteBuffer(new byte[64]);
+            bufBatch.WriteInt64LittleEndianAll(values.AsSpan());
+
+            var bufIndividual = new ValueByteBuffer(new byte[64]);
+            foreach (long v in values)
+                bufIndividual.WriteInt64LittleEndian(v);
+
+            return (bufBatch.ToArray(), bufIndividual.ToArray());
+        }
+
+        var (batch, individual) = Run();
+        await Assert.That(batch).IsEquivalentTo(individual);
+    }
+
+    [Test]
+    public async Task WriteInt64LittleEndianAll_EmptySpan_IsNoOp()
+    {
+        static int Run()
+        {
+            var buf = new ValueByteBuffer(new byte[8]);
+            buf.WriteInt64LittleEndianAll(ReadOnlySpan<long>.Empty);
+            return buf.Length;
+        }
+
+        await Assert.That(Run()).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task WriteInt64LittleEndianAll_ForcesGrow_ValuesPreserved()
+    {
+        static byte[] Run()
+        {
+            // 1-byte initial buffer, 2 longs = 16 bytes → forces Grow
+            var buf = new ValueByteBuffer(new byte[1]);
+            buf.WriteInt64LittleEndianAll(new long[] { long.MinValue, long.MaxValue }.AsSpan());
+            return buf.ToArray();
+        }
+
+        var result = Run();
+        await Assert.That(result.Length).IsEqualTo(16);
+        await Assert.That(BinaryPrimitives.ReadInt64LittleEndian(result.AsSpan(0, 8))).IsEqualTo(long.MinValue);
+        await Assert.That(BinaryPrimitives.ReadInt64LittleEndian(result.AsSpan(8, 8))).IsEqualTo(long.MaxValue);
+    }
 }

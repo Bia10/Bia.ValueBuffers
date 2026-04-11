@@ -774,4 +774,147 @@ public sealed class ValueStringBuilderTests
 
         await Assert.That(Build()).IsEqualTo(1m.ToString("F50"));
     }
+
+    // ── TrimEnd(char) ─────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task TrimEnd_RemovesAllTrailingMatchingChars()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.Append("hello,,,");
+            vsb.TrimEnd(',');
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("hello");
+    }
+
+    [Test]
+    public async Task TrimEnd_NoMatchingChar_LeavesContentUnchanged()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.Append("hello");
+            vsb.TrimEnd(',');
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("hello");
+    }
+
+    [Test]
+    public async Task TrimEnd_AllCharsMatch_ProducesEmptyString()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.Append(",,,,");
+            vsb.TrimEnd(',');
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task TrimEnd_EmptyBuilder_IsNoOp()
+    {
+        static int Run()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            vsb.TrimEnd(',');
+            int len = vsb.Length;
+            vsb.Dispose();
+            return len;
+        }
+
+        await Assert.That(Run()).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task TrimEnd_OnlyTrimsEnd_NotMiddleOrStart()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.Append(",a,b,c,");
+            vsb.TrimEnd(',');
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo(",a,b,c");
+    }
+
+    // ── AppendHex(byte) ───────────────────────────────────────────────────────
+
+    [Test]
+    public async Task AppendHex_ZeroByte_ProducesTwoZeros()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            vsb.AppendHex(0x00);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("00");
+    }
+
+    [Test]
+    public async Task AppendHex_MaxByte_ProducesFF()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            vsb.AppendHex(0xFF);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("FF");
+    }
+
+    [Test]
+    public async Task AppendHex_0x0A_ProducesZeroA()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            vsb.AppendHex(0x0A);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("0A");
+    }
+
+    [Test]
+    public async Task AppendHex_MultipleBytes_MatchesX2Format()
+    {
+        static string Build()
+        {
+            byte[] data = [0x00, 0x0F, 0x10, 0xAB, 0xFF];
+            var vsb = new ValueStringBuilder(new char[16]);
+            foreach (byte b in data)
+                vsb.AppendHex(b);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("000F10ABFF");
+    }
+
+    [Test]
+    public async Task AppendHex_ForcesGrow_OutputPreserved()
+    {
+        static string Build()
+        {
+            // 1-char initial buffer, appending 2 hex chars forces Grow
+            var vsb = new ValueStringBuilder(new char[1]);
+            vsb.AppendHex(0xDE);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("DE");
+    }
 }
