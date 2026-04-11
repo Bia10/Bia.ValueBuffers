@@ -11,10 +11,38 @@
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Bia.ValueBuffers.ComparisonBenchmarks")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Bia.ValueBuffers.DocTest")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Bia.ValueBuffers.Test")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Bia.ValueBuffers.Tester")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETCoreApp,Version=v10.0", FrameworkDisplayName=".NET 10.0")]
 namespace Bia.ValueBuffers
 {
-    public static class ValueBuffers { }
+    public delegate void AppendElement<T>(ref Bia.ValueBuffers.ValueStringBuilder builder, T item);
+    public ref struct ValueByteBuffer
+    {
+        public ValueByteBuffer(System.Span<byte> initialBuffer) { }
+        public int Capacity { get; }
+        public bool IsEmpty { get; }
+        public int Length { get; }
+        public System.ReadOnlySpan<byte> WrittenSpan { get; }
+        public void AdvanceLength(int count) { }
+        public void Clear() { }
+        public void CopyTo(System.Span<byte> destination) { }
+        public void Dispose() { }
+        public void EnsureCapacity(int capacity) { }
+        public System.Span<byte> GetWritableSpan(int count) { }
+        public byte[] ToArray() { }
+        public void Write(System.ReadOnlySpan<byte> data) { }
+        public void Write(byte value) { }
+        public void WriteDoubleLittleEndian(double value) { }
+        public void WriteInt16LittleEndian(short value) { }
+        public void WriteInt32LittleEndian(int value) { }
+        public void WriteInt64LittleEndian(long value) { }
+        public void WriteSingleLittleEndian(float value) { }
+        public void WriteUInt16LittleEndian(ushort value) { }
+        public void WriteUInt32LittleEndian(uint value) { }
+        public void WriteUInt64LittleEndian(ulong value) { }
+        public void WriteUnmanaged<T>(in T value)
+            where T :  unmanaged { }
+    }
     public ref struct ValueRingBuffer<T>
     {
         public ValueRingBuffer(System.Span<T> buffer) { }
@@ -22,10 +50,13 @@ namespace Bia.ValueBuffers
         public int Count { get; }
         public bool IsEmpty { get; }
         public bool IsFull { get; }
+        public T this[int index] { get; }
         public void Clear() { }
         public void CopyTo(System.Span<T> destination) { }
+        public void Drain(System.Span<T> destination) { }
         public T Peek() { }
         public T Read() { }
+        public T[] ToArray() { }
         public bool TryPeek(out T value) { }
         public bool TryRead(out T value) { }
         public void Write(System.ReadOnlySpan<T> values) { }
@@ -36,6 +67,7 @@ namespace Bia.ValueBuffers
         public ValueStringBuilder(System.Span<char> initialBuffer) { }
         public int Capacity { get; }
         public int Length { get; }
+        public System.ReadOnlySpan<char> WrittenSpan { get; }
         public void Append(System.ReadOnlySpan<char> value) { }
         public void Append(char c) { }
         public void Append(string? value) { }
@@ -52,6 +84,8 @@ namespace Bia.ValueBuffers
         public void AppendJoin(System.ReadOnlySpan<char> separator, System.ReadOnlySpan<string?> values) { }
         public void AppendJoin(char separator, System.Collections.Generic.IEnumerable<string?> values) { }
         public void AppendJoin(char separator, System.ReadOnlySpan<string?> values) { }
+        public void AppendJoin<T>(System.ReadOnlySpan<char> separator, System.Collections.Generic.IEnumerable<T> values, Bia.ValueBuffers.AppendElement<T> append) { }
+        public void AppendJoin<T>(char separator, System.Collections.Generic.IEnumerable<T> values, Bia.ValueBuffers.AppendElement<T> append) { }
         public void AppendLine() { }
         public void AppendLine(System.ReadOnlySpan<char> value) { }
         public void AppendLine(string? value) { }
@@ -61,6 +95,15 @@ namespace Bia.ValueBuffers
         public void EnsureCapacity(int capacity) { }
         public override string ToString() { }
         public void WriteTo(System.IO.TextWriter writer) { }
+    }
+    public ref struct ValueTokenizer
+    {
+        public ValueTokenizer(System.ReadOnlySpan<char> input, char open = {, char close = }) { }
+        public bool IsAtEnd { get; }
+        public int Position { get; }
+        public void Reset() { }
+        public bool TryReadNested(out System.ReadOnlySpan<char> token) { }
+        public bool TryReadNext(out System.ReadOnlySpan<char> token) { }
     }
 }
 ```

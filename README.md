@@ -11,7 +11,7 @@ High-performance, stack-first value-type buffers for .NET. Zero-allocation where
 
 ⭐ Please star this project if you like it. ⭐
 
-[Example](#example) | [Example Catalogue](#example-catalogue) | [Public API](docs/PublicApi.md)
+[Example](#example) | [ValueStringBuilder](#example---valuestringbuilder) | [ValueRingBuffer](#example---valueringbuffer) | [ValueByteBuffer](#example---valuebytebuffer) | [ValueTokenizer](#example---valuetokenizer) | [Public API](docs/PublicApi.md)
 
 ## Example
 
@@ -19,11 +19,11 @@ High-performance, stack-first value-type buffers for .NET. Zero-allocation where
 // ValueStringBuilder — stack-first string building, zero allocation on the happy path
 Span<char> buf = stackalloc char[128];
 var sb = new ValueStringBuilder(buf);
-sb.Append("Hello");
-sb.Append(", ");
-sb.Append("World");
-sb.Append('!');
-string greeting = sb.ToString(); // disposes builder and returns pooled memory
+sb.Append("Count: ");
+sb.Append(42); // formats int directly, no alloc
+sb.Append(", pi: ");
+sb.Append(3.14159, "F4"); // formats double with format string
+string message = sb.ToString(); // materializes string and returns pooled memory
 
 // ValueRingBuffer<T> — fixed-capacity circular buffer backed by stackalloc
 Span<int> ring = stackalloc int[4];
@@ -33,10 +33,23 @@ rb.Write(2);
 rb.Write(3);
 rb.Write(4);
 rb.Write(5); // buffer is full — overwrites oldest element (1)
-int oldest = rb.Read(); // returns 2 (FIFO)
+int oldest = rb.Read(); // 2 (FIFO)
 
-_ = greeting;
+// ValueByteBuffer — stack-first binary data assembly
+Span<byte> bytes = stackalloc byte[16];
+using var bb = new ValueByteBuffer(bytes);
+bb.WriteUInt32LittleEndian(0xDEADBEEF);
+bb.Write((byte)0xFF);
+byte[] packet = bb.ToArray(); // snapshot to heap; bb is disposed at end of scope
+
+// ValueTokenizer — zero-allocation span-based tokenizer
+var tokenizer = new ValueTokenizer("{one}{two}{three}".AsSpan());
+while (tokenizer.TryReadNext(out ReadOnlySpan<char> token))
+    _ = token; // process token as span, no heap allocation
+
+_ = message;
 _ = oldest;
+_ = packet;
 ```
 
 For more examples see [Example Catalogue](#example-catalogue).
@@ -55,17 +68,17 @@ Run `dotnet Build.cs comparison-bench` then `dotnet test` to populate results lo
 
 The following examples are available in [ReadMeTest.cs](src/Bia.ValueBuffers.DocTest/ReadMeTest.cs).
 
-### Example - Empty
+### Example - Overview
 
 ```csharp
 // ValueStringBuilder — stack-first string building, zero allocation on the happy path
 Span<char> buf = stackalloc char[128];
 var sb = new ValueStringBuilder(buf);
-sb.Append("Hello");
-sb.Append(", ");
-sb.Append("World");
-sb.Append('!');
-string greeting = sb.ToString(); // disposes builder and returns pooled memory
+sb.Append("Count: ");
+sb.Append(42); // formats int directly, no alloc
+sb.Append(", pi: ");
+sb.Append(3.14159, "F4"); // formats double with format string
+string message = sb.ToString(); // materializes string and returns pooled memory
 
 // ValueRingBuffer<T> — fixed-capacity circular buffer backed by stackalloc
 Span<int> ring = stackalloc int[4];
@@ -75,10 +88,142 @@ rb.Write(2);
 rb.Write(3);
 rb.Write(4);
 rb.Write(5); // buffer is full — overwrites oldest element (1)
-int oldest = rb.Read(); // returns 2 (FIFO)
+int oldest = rb.Read(); // 2 (FIFO)
 
-_ = greeting;
+// ValueByteBuffer — stack-first binary data assembly
+Span<byte> bytes = stackalloc byte[16];
+using var bb = new ValueByteBuffer(bytes);
+bb.WriteUInt32LittleEndian(0xDEADBEEF);
+bb.Write((byte)0xFF);
+byte[] packet = bb.ToArray(); // snapshot to heap; bb is disposed at end of scope
+
+// ValueTokenizer — zero-allocation span-based tokenizer
+var tokenizer = new ValueTokenizer("{one}{two}{three}".AsSpan());
+while (tokenizer.TryReadNext(out ReadOnlySpan<char> token))
+    _ = token; // process token as span, no heap allocation
+
+_ = message;
 _ = oldest;
+_ = packet;
+```
+
+### Example - ValueStringBuilder
+
+```csharp
+// Append text, numbers, and formatted values — all without intermediate allocations
+Span<char> buf = stackalloc char[128];
+var sb = new ValueStringBuilder(buf);
+sb.Append("Count: ");
+sb.Append(42); // int — no boxing, no ToString allocation
+sb.Append(", ratio: ");
+sb.Append(0.5, "P0"); // double with format string
+sb.AppendLine();
+sb.Append("Guid: ");
+sb.Append(Guid.Empty); // any ISpanFormattable, zero alloc
+string result = sb.ToString(); // materializes and disposes
+
+// WrittenSpan: inspect built content without allocating a string
+Span<char> buf2 = stackalloc char[64];
+var sb2 = new ValueStringBuilder(buf2);
+sb2.Append("hello");
+sb2.Append(' ');
+sb2.Append("world");
+ReadOnlySpan<char> view = sb2.WrittenSpan; // zero-alloc view of "hello world"
+_ = view; // pass to Encoding, TextWriter, comparers — no string needed
+sb2.Dispose();
+
+// AppendJoin: join typed elements via a delegate — no intermediate string[] alloc
+var items = new[] { 10, 20, 30 };
+Span<char> buf3 = stackalloc char[64];
+var sb3 = new ValueStringBuilder(buf3);
+sb3.AppendJoin<int>(',', items, static (ref ValueStringBuilder b, int item) => b.Append(item));
+string joined = sb3.ToString(); // "10,20,30"
+
+_ = result;
+_ = joined;
+```
+
+### Example - ValueRingBuffer
+
+```csharp
+// Circular overwrite: oldest element is silently dropped when full
+Span<int> ring = stackalloc int[3];
+var rb = new ValueRingBuffer<int>(ring);
+rb.Write(10);
+rb.Write(20);
+rb.Write(30);
+rb.Write(40); // 10 is overwritten; buffer now holds [20, 30, 40]
+int first = rb.Read(); // 20 — FIFO order
+
+// Indexer: random-access without removal (0 = oldest)
+Span<int> ring2 = stackalloc int[4];
+var rb2 = new ValueRingBuffer<int>(ring2);
+rb2.Write(1);
+rb2.Write(2);
+rb2.Write(3);
+int oldest = rb2[0]; // 1
+int newest = rb2[rb2.Count - 1]; // 3
+
+// ToArray: snapshot FIFO contents to a heap array
+int[] snapshot = rb2.ToArray(); // [1, 2, 3]
+
+// Drain: copy FIFO contents to a span and reset count to zero
+Span<int> dest = stackalloc int[rb2.Count];
+rb2.Drain(dest); // dest == [1, 2, 3]; rb2.Count == 0
+
+_ = first;
+_ = oldest;
+_ = newest;
+_ = snapshot;
+```
+
+### Example - ValueByteBuffer
+
+```csharp
+// Assemble a binary packet on the stack — no heap allocations until ToArray/CopyTo
+Span<byte> buf = stackalloc byte[64];
+using var bb = new ValueByteBuffer(buf);
+bb.WriteUInt16LittleEndian(0x0102); // 2 bytes: message type
+bb.WriteInt32LittleEndian(42); // 4 bytes: payload length
+bb.WriteUInt64LittleEndian(ulong.MaxValue); // 8 bytes: sequence number
+bb.Write((byte)0xFF); // 1 byte:  flags
+
+int length = bb.Length; // 15 — zero heap allocations so far
+byte[] copy = bb.ToArray(); // snapshot to heap only when needed
+
+_ = length;
+_ = copy;
+```
+
+### Example - ValueTokenizer
+
+```csharp
+// Extract flat tokens — no heap allocations during scanning
+var tokenizer = new ValueTokenizer("{hello}{world}".AsSpan());
+while (tokenizer.TryReadNext(out ReadOnlySpan<char> token))
+    _ = token; // use as ReadOnlySpan<char>; call .ToString() only when string is needed
+
+// Custom delimiters — parentheses as open/close
+var csv = new ValueTokenizer("(Alice)(Bob)(Carol)".AsSpan(), '(', ')');
+csv.TryReadNext(out ReadOnlySpan<char> name0); // "Alice"
+csv.TryReadNext(out ReadOnlySpan<char> name1); // "Bob"
+csv.TryReadNext(out ReadOnlySpan<char> name2); // "Carol"
+
+// Nested delimiters — inner pairs counted as one token
+var src = new ValueTokenizer("{group {detail} text}".AsSpan());
+src.TryReadNested(out ReadOnlySpan<char> nested); // "group {detail} text"
+
+// Position tracking and reset
+var t = new ValueTokenizer("{a}{b}".AsSpan());
+t.TryReadNext(out _); // consumes {a}
+int pos = t.Position; // 3 (past the closing brace)
+t.Reset(); // back to 0
+
+_ = name0;
+_ = name1;
+_ = name2;
+_ = nested;
+_ = pos;
 ```
 
 ## Public API Reference
