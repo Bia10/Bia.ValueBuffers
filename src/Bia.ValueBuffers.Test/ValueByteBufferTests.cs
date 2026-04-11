@@ -183,6 +183,35 @@ public sealed class ValueByteBufferTests
         await Assert.That(dest).IsEquivalentTo(written);
     }
 
+    [Test]
+    public async Task WriteTo_Stream_WritesWrittenSpan()
+    {
+        static byte[] Run()
+        {
+            var buf = new ValueByteBuffer(new byte[16]);
+            buf.Write((byte)0xAA);
+            buf.WriteUInt16LittleEndian(0x1234);
+
+            using var stream = new MemoryStream();
+            buf.WriteTo(stream);
+            return stream.ToArray();
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(new byte[] { 0xAA, 0x34, 0x12 });
+    }
+
+    [Test]
+    public async Task WriteTo_NullStream_ThrowsArgumentNullException()
+    {
+        static void Run()
+        {
+            var buf = new ValueByteBuffer(new byte[8]);
+            buf.WriteTo(null!);
+        }
+
+        await Assert.That(Run).ThrowsExactly<ArgumentNullException>();
+    }
+
     // ── Round-trip: multiple primitives ──────────────────────────────────────
 
     [Test]

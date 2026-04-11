@@ -45,6 +45,7 @@ namespace Bia.ValueBuffers
         public void WriteInt64LittleEndian(long value) { }
         public void WriteInt64LittleEndianAll(System.ReadOnlySpan<long> values) { }
         public void WriteSingleLittleEndian(float value) { }
+        public void WriteTo(System.IO.Stream stream) { }
         public void WriteUInt16LittleEndian(ushort value) { }
         public void WriteUInt32LittleEndian(uint value) { }
         public void WriteUInt64LittleEndian(ulong value) { }
@@ -94,6 +95,10 @@ namespace Bia.ValueBuffers
             where T : System.ISpanFormattable { }
         public void AppendEnclosedJoin<T>(System.ReadOnlySpan<char> prefix, System.ReadOnlySpan<char> separator, System.ReadOnlySpan<char> suffix, System.ReadOnlySpan<T> values, System.ReadOnlySpan<char> format = default, System.IFormatProvider? provider = null)
             where T : System.ISpanFormattable { }
+        public void AppendEnclosedJoin<T>(System.ReadOnlySpan<char> prefix, char separator, System.ReadOnlySpan<char> suffix, System.Collections.Generic.IEnumerable<T> values, System.ReadOnlySpan<char> format = default, System.IFormatProvider? provider = null)
+            where T : System.ISpanFormattable { }
+        public void AppendEnclosedJoin<T>(System.ReadOnlySpan<char> prefix, char separator, System.ReadOnlySpan<char> suffix, System.ReadOnlySpan<T> values, System.ReadOnlySpan<char> format = default, System.IFormatProvider? provider = null)
+            where T : System.ISpanFormattable { }
         public void AppendEnclosedJoin<T, TFormatter>(System.ReadOnlySpan<char> prefix, System.ReadOnlySpan<char> separator, System.ReadOnlySpan<char> suffix, System.Collections.Generic.IEnumerable<T> values, TFormatter formatter)
             where TFormatter :  struct, Bia.ValueBuffers.IValueStringBuilderFormatter<T> { }
         public void AppendEnclosedJoin<T, TFormatter>(System.ReadOnlySpan<char> prefix, System.ReadOnlySpan<char> separator, System.ReadOnlySpan<char> suffix, System.ReadOnlySpan<T> values, TFormatter formatter)
@@ -104,6 +109,11 @@ namespace Bia.ValueBuffers
         public void AppendHex(ulong value) { }
         public void AppendHex(ushort value) { }
         public void AppendHex(System.ReadOnlySpan<byte> bytes, System.ReadOnlySpan<char> separator) { }
+        public void AppendHex(byte value, System.ReadOnlySpan<char> prefix) { }
+        public void AppendHex(uint value, System.ReadOnlySpan<char> prefix) { }
+        public void AppendHex(ulong value, System.ReadOnlySpan<char> prefix) { }
+        public void AppendHex(ushort value, System.ReadOnlySpan<char> prefix) { }
+        public void AppendHex(System.ReadOnlySpan<byte> bytes, System.ReadOnlySpan<char> prefix, System.ReadOnlySpan<char> separator) { }
         public void AppendJoin(System.ReadOnlySpan<char> separator, System.Collections.Generic.IEnumerable<string?> values) { }
         public void AppendJoin(System.ReadOnlySpan<char> separator, System.ReadOnlySpan<string?> values) { }
         public void AppendJoin(char separator, System.Collections.Generic.IEnumerable<string?> values) { }
@@ -113,6 +123,10 @@ namespace Bia.ValueBuffers
         public void AppendJoin<T>(System.ReadOnlySpan<char> separator, System.Collections.Generic.IEnumerable<T> values, System.ReadOnlySpan<char> format = default, System.IFormatProvider? provider = null)
             where T : System.ISpanFormattable { }
         public void AppendJoin<T>(System.ReadOnlySpan<char> separator, System.ReadOnlySpan<T> values, System.ReadOnlySpan<char> format = default, System.IFormatProvider? provider = null)
+            where T : System.ISpanFormattable { }
+        public void AppendJoin<T>(char separator, System.Collections.Generic.IEnumerable<T> values, System.ReadOnlySpan<char> format = default, System.IFormatProvider? provider = null)
+            where T : System.ISpanFormattable { }
+        public void AppendJoin<T>(char separator, System.ReadOnlySpan<T> values, System.ReadOnlySpan<char> format = default, System.IFormatProvider? provider = null)
             where T : System.ISpanFormattable { }
         public void AppendJoin<T, TFormatter>(System.ReadOnlySpan<char> separator, System.Collections.Generic.IEnumerable<T> values, TFormatter formatter)
             where TFormatter :  struct, Bia.ValueBuffers.IValueStringBuilderFormatter<T> { }
@@ -125,11 +139,20 @@ namespace Bia.ValueBuffers
         public void AppendLine() { }
         public void AppendLine(System.ReadOnlySpan<char> value) { }
         public void AppendLine(string? value) { }
+        public void AppendLine<T>(T value, System.ReadOnlySpan<char> format = default, System.IFormatProvider? provider = null)
+            where T : System.ISpanFormattable { }
+        public void AppendPadded(System.ReadOnlySpan<char> value, int width, bool leftAlign = true, char padChar =  ) { }
+        public void AppendPadded(int value, int width, bool leftAlign = true, char padChar =  ) { }
+        public void AppendPadded(long value, int width, bool leftAlign = true, char padChar =  ) { }
+        public void AppendPadded(string? value, int width, bool leftAlign = true, char padChar =  ) { }
+        public void AppendPadded<T>(T value, int width, bool leftAlign = true, char padChar =  , System.ReadOnlySpan<char> format = default, System.IFormatProvider? provider = null)
+            where T : System.ISpanFormattable { }
         public System.ReadOnlySpan<char> AsSpan() { }
         public void Clear() { }
         public void Dispose() { }
         public void EnsureCapacity(int capacity) { }
         public override string ToString() { }
+        public void TrimEnd(System.ReadOnlySpan<char> trimChars) { }
         public void TrimEnd(char trimChar) { }
         public void WriteEncodedTo(System.Text.Encoding encoding, ref Bia.ValueBuffers.ValueByteBuffer buffer) { }
         public void WriteTo(System.IO.TextWriter writer) { }

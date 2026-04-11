@@ -1,5 +1,6 @@
 ﻿using System.Buffers;
 using System.Buffers.Binary;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -323,6 +324,18 @@ public ref struct ValueByteBuffer
     /// <param name="destination">The target span. Must be at least <see cref="Length"/> bytes long.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly void CopyTo(Span<byte> destination) => WrittenSpan.CopyTo(destination);
+
+    /// <summary>
+    /// Writes the accumulated bytes directly to <paramref name="stream"/> without creating an
+    /// intermediate <c>byte[]</c> snapshot.
+    /// </summary>
+    /// <param name="stream">The destination stream.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly void WriteTo(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        stream.Write(WrittenSpan);
+    }
 
     /// <summary>Resets <see cref="Length"/> to zero without returning any rented pool buffer.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

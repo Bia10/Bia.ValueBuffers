@@ -4,6 +4,19 @@ All notable changes to this project are documented in [GitHub Releases](https://
 
 This project uses [MinVer](https://github.com/adamralph/minver) for semantic versioning based on git tags.
 
+## [Unreleased]
+
+## [0.7.0] - 2026-04-11
+
+### Added
+
+- **`ValueStringBuilder.AppendJoin<T>(char, ReadOnlySpan<T>, ...)`**, **`AppendJoin<T>(char, IEnumerable<T>, ...)`**, and matching **`AppendEnclosedJoin<T>(..., char, ...)`** overloads for `ISpanFormattable` values — removes the remaining separator-symmetry gap for single-character joins.
+- **`ValueStringBuilder.AppendPadded(...)`** — fixed-width append helpers for strings, spans, and `ISpanFormattable` values without dropping to interpolation or temporary strings.
+- **`ValueStringBuilder.AppendLine<T>(T, ...) where T : ISpanFormattable`** — direct formatted line appends for numeric and other span-formattable values.
+- **`ValueStringBuilder.AppendHex(..., ReadOnlySpan<char> prefix)`** overloads for integral values plus **`AppendHex(ReadOnlySpan<byte>, ReadOnlySpan<char> prefix, ReadOnlySpan<char> separator)`** — keeps common `0x`-style hex rendering inside the builder API.
+- **`ValueStringBuilder.TrimEnd(ReadOnlySpan<char>)`** — trims any trailing character from a caller-supplied set.
+- **`ValueByteBuffer.WriteTo(Stream)`** — writes the accumulated byte span directly to a synchronous stream without first materializing a new array.
+
 ## [0.6.0] - 2026-04-11
 
 ### Added

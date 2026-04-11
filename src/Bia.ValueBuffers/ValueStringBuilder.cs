@@ -322,12 +322,38 @@ public ref struct ValueStringBuilder
     public void AppendHex(byte value) => AppendHexCore(value, 2);
 
     /// <summary>
+    /// Appends <paramref name="prefix"/>, then the two-digit uppercase hexadecimal
+    /// representation of <paramref name="value"/> without allocating a temporary string.
+    /// </summary>
+    /// <param name="value">The byte to format as two hex digits.</param>
+    /// <param name="prefix">Optional text written before the hexadecimal digits.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(byte value, ReadOnlySpan<char> prefix)
+    {
+        Append(prefix);
+        AppendHexCore(value, 2);
+    }
+
+    /// <summary>
     /// Appends the four-digit uppercase hexadecimal representation of <paramref name="value"/>
     /// without allocating a temporary string.
     /// </summary>
     /// <param name="value">The value to format as four hex digits.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void AppendHex(ushort value) => AppendHexCore(value, 4);
+
+    /// <summary>
+    /// Appends <paramref name="prefix"/>, then the four-digit uppercase hexadecimal
+    /// representation of <paramref name="value"/> without allocating a temporary string.
+    /// </summary>
+    /// <param name="value">The value to format as four hex digits.</param>
+    /// <param name="prefix">Optional text written before the hexadecimal digits.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(ushort value, ReadOnlySpan<char> prefix)
+    {
+        Append(prefix);
+        AppendHexCore(value, 4);
+    }
 
     /// <summary>
     /// Appends the eight-digit uppercase hexadecimal representation of <paramref name="value"/>
@@ -338,12 +364,38 @@ public ref struct ValueStringBuilder
     public void AppendHex(uint value) => AppendHexCore(value, 8);
 
     /// <summary>
+    /// Appends <paramref name="prefix"/>, then the eight-digit uppercase hexadecimal
+    /// representation of <paramref name="value"/> without allocating a temporary string.
+    /// </summary>
+    /// <param name="value">The value to format as eight hex digits.</param>
+    /// <param name="prefix">Optional text written before the hexadecimal digits.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(uint value, ReadOnlySpan<char> prefix)
+    {
+        Append(prefix);
+        AppendHexCore(value, 8);
+    }
+
+    /// <summary>
     /// Appends the sixteen-digit uppercase hexadecimal representation of <paramref name="value"/>
     /// without allocating a temporary string.
     /// </summary>
     /// <param name="value">The value to format as sixteen hex digits.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void AppendHex(ulong value) => AppendHexCore(value, 16);
+
+    /// <summary>
+    /// Appends <paramref name="prefix"/>, then the sixteen-digit uppercase hexadecimal
+    /// representation of <paramref name="value"/> without allocating a temporary string.
+    /// </summary>
+    /// <param name="value">The value to format as sixteen hex digits.</param>
+    /// <param name="prefix">Optional text written before the hexadecimal digits.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(ulong value, ReadOnlySpan<char> prefix)
+    {
+        Append(prefix);
+        AppendHexCore(value, 16);
+    }
 
     /// <summary>
     /// Appends the uppercase hexadecimal representation of each byte in <paramref name="bytes"/>
@@ -388,6 +440,30 @@ public ref struct ValueStringBuilder
     }
 
     /// <summary>
+    /// Appends <paramref name="prefix"/>, then the uppercase hexadecimal representation of each
+    /// byte in <paramref name="bytes"/>, inserting <paramref name="separator"/> between
+    /// consecutive bytes.
+    /// </summary>
+    /// <param name="bytes">The bytes to format. An empty span is a no-op.</param>
+    /// <param name="prefix">Optional text written before the hexadecimal output.</param>
+    /// <param name="separator">The text inserted between consecutive hex byte pairs. An empty separator produces contiguous output.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(ReadOnlySpan<byte> bytes, ReadOnlySpan<char> prefix, ReadOnlySpan<char> separator)
+    {
+        if (bytes.IsEmpty)
+            return;
+
+        Append(prefix);
+        if (separator.IsEmpty)
+        {
+            AppendHex(bytes);
+            return;
+        }
+
+        AppendHex(bytes, separator);
+    }
+
+    /// <summary>
     /// Appends a platform-appropriate newline (<see cref="Environment.NewLine"/>).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -415,6 +491,22 @@ public ref struct ValueStringBuilder
     public void AppendLine(ReadOnlySpan<char> value)
     {
         Append(value);
+        Append(Environment.NewLine.AsSpan());
+    }
+
+    /// <summary>
+    /// Appends <paramref name="value"/> followed by a platform-appropriate newline
+    /// (<see cref="Environment.NewLine"/>), formatting the value directly into the builder.
+    /// </summary>
+    /// <typeparam name="T">Any type that implements <see cref="ISpanFormattable"/>.</typeparam>
+    /// <param name="value">The value to format and append.</param>
+    /// <param name="format">An optional format string applied to the value.</param>
+    /// <param name="provider">An optional culture-specific format provider.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendLine<T>(T value, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+        where T : ISpanFormattable
+    {
+        Append(value, format, provider);
         Append(Environment.NewLine.AsSpan());
     }
 
@@ -499,6 +591,31 @@ public ref struct ValueStringBuilder
     /// formatting each element directly into the builder.
     /// </summary>
     /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="separator">The character placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="format">An optional format string applied to each element.</param>
+    /// <param name="provider">An optional culture-specific format provider.</param>
+    public void AppendJoin<T>(
+        char separator,
+        ReadOnlySpan<T> values,
+        ReadOnlySpan<char> format = default,
+        IFormatProvider? provider = null
+    )
+        where T : ISpanFormattable
+    {
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (i > 0)
+                Append(separator);
+            Append(values[i], format, provider);
+        }
+    }
+
+    /// <summary>
+    /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
+    /// formatting each element directly into the builder.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
     /// <param name="separator">The string placed between consecutive elements.</param>
     /// <param name="values">The elements to join.</param>
     /// <param name="format">An optional format string applied to each element.</param>
@@ -530,6 +647,33 @@ public ref struct ValueStringBuilder
     /// <param name="provider">An optional culture-specific format provider.</param>
     public void AppendJoin<T>(
         ReadOnlySpan<char> separator,
+        IEnumerable<T> values,
+        ReadOnlySpan<char> format = default,
+        IFormatProvider? provider = null
+    )
+        where T : ISpanFormattable
+    {
+        bool first = true;
+        foreach (T item in values)
+        {
+            if (!first)
+                Append(separator);
+            Append(item, format, provider);
+            first = false;
+        }
+    }
+
+    /// <summary>
+    /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
+    /// formatting each element directly into the builder.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="separator">The character placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="format">An optional format string applied to each element.</param>
+    /// <param name="provider">An optional culture-specific format provider.</param>
+    public void AppendJoin<T>(
+        char separator,
         IEnumerable<T> values,
         ReadOnlySpan<char> format = default,
         IFormatProvider? provider = null
@@ -689,6 +833,58 @@ public ref struct ValueStringBuilder
     }
 
     /// <summary>
+    /// Appends <paramref name="prefix"/>, then a separator-delimited list of <paramref name="values"/>,
+    /// then <paramref name="suffix"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="prefix">The text written before the joined values.</param>
+    /// <param name="separator">The character placed between consecutive elements.</param>
+    /// <param name="suffix">The text written after the joined values.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="format">An optional format string applied to each element.</param>
+    /// <param name="provider">An optional culture-specific format provider.</param>
+    public void AppendEnclosedJoin<T>(
+        ReadOnlySpan<char> prefix,
+        char separator,
+        ReadOnlySpan<char> suffix,
+        ReadOnlySpan<T> values,
+        ReadOnlySpan<char> format = default,
+        IFormatProvider? provider = null
+    )
+        where T : ISpanFormattable
+    {
+        Append(prefix);
+        AppendJoin(separator, values, format, provider);
+        Append(suffix);
+    }
+
+    /// <summary>
+    /// Appends <paramref name="prefix"/>, then a separator-delimited list of <paramref name="values"/>,
+    /// then <paramref name="suffix"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="prefix">The text written before the joined values.</param>
+    /// <param name="separator">The character placed between consecutive elements.</param>
+    /// <param name="suffix">The text written after the joined values.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="format">An optional format string applied to each element.</param>
+    /// <param name="provider">An optional culture-specific format provider.</param>
+    public void AppendEnclosedJoin<T>(
+        ReadOnlySpan<char> prefix,
+        char separator,
+        ReadOnlySpan<char> suffix,
+        IEnumerable<T> values,
+        ReadOnlySpan<char> format = default,
+        IFormatProvider? provider = null
+    )
+        where T : ISpanFormattable
+    {
+        Append(prefix);
+        AppendJoin(separator, values, format, provider);
+        Append(suffix);
+    }
+
+    /// <summary>
     /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
     /// formatting each element via the caller-supplied <paramref name="append"/> delegate.
     /// </summary>
@@ -831,6 +1027,105 @@ public ref struct ValueStringBuilder
     }
 
     /// <summary>
+    /// Appends <paramref name="value"/> and pads to at least <paramref name="width"/>
+    /// characters with <paramref name="padChar"/>.
+    /// </summary>
+    /// <param name="value">The value to append.</param>
+    /// <param name="width">The minimum total width of the appended field.</param>
+    /// <param name="leftAlign"><see langword="true"/> to append padding after the value; otherwise before it.</param>
+    /// <param name="padChar">The character used for padding.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendPadded(int value, int width, bool leftAlign = true, char padChar = ' ') =>
+        AppendPadded<int>(value, width, leftAlign, padChar);
+
+    /// <summary>
+    /// Appends <paramref name="value"/> and pads to at least <paramref name="width"/>
+    /// characters with <paramref name="padChar"/>.
+    /// </summary>
+    /// <param name="value">The value to append.</param>
+    /// <param name="width">The minimum total width of the appended field.</param>
+    /// <param name="leftAlign"><see langword="true"/> to append padding after the value; otherwise before it.</param>
+    /// <param name="padChar">The character used for padding.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendPadded(long value, int width, bool leftAlign = true, char padChar = ' ') =>
+        AppendPadded<long>(value, width, leftAlign, padChar);
+
+    /// <summary>
+    /// Appends <paramref name="value"/> and pads to at least <paramref name="width"/>
+    /// characters with <paramref name="padChar"/>.
+    /// </summary>
+    /// <param name="value">The text to append. An empty span is allowed.</param>
+    /// <param name="width">The minimum total width of the appended field.</param>
+    /// <param name="leftAlign"><see langword="true"/> to append padding after the value; otherwise before it.</param>
+    /// <param name="padChar">The character used for padding.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendPadded(ReadOnlySpan<char> value, int width, bool leftAlign = true, char padChar = ' ')
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(width);
+        int padCount = width - value.Length;
+
+        if (!leftAlign && padCount > 0)
+            AppendPadding(padCount, padChar);
+
+        Append(value);
+
+        if (leftAlign && padCount > 0)
+            AppendPadding(padCount, padChar);
+    }
+
+    /// <summary>
+    /// Appends <paramref name="value"/> and pads to at least <paramref name="width"/>
+    /// characters with <paramref name="padChar"/>.
+    /// </summary>
+    /// <param name="value">The text to append. A <see langword="null"/> value is treated as empty text.</param>
+    /// <param name="width">The minimum total width of the appended field.</param>
+    /// <param name="leftAlign"><see langword="true"/> to append padding after the value; otherwise before it.</param>
+    /// <param name="padChar">The character used for padding.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendPadded(string? value, int width, bool leftAlign = true, char padChar = ' ') =>
+        AppendPadded(value is null ? ReadOnlySpan<char>.Empty : value.AsSpan(), width, leftAlign, padChar);
+
+    /// <summary>
+    /// Formats <paramref name="value"/> directly into the builder and pads to at least
+    /// <paramref name="width"/> characters with <paramref name="padChar"/>.
+    /// </summary>
+    /// <typeparam name="T">Any type that implements <see cref="ISpanFormattable"/>.</typeparam>
+    /// <param name="value">The value to append.</param>
+    /// <param name="width">The minimum total width of the appended field.</param>
+    /// <param name="leftAlign"><see langword="true"/> to append padding after the value; otherwise before it.</param>
+    /// <param name="padChar">The character used for padding.</param>
+    /// <param name="format">An optional format string applied to the value.</param>
+    /// <param name="provider">An optional culture-specific format provider.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendPadded<T>(
+        T value,
+        int width,
+        bool leftAlign = true,
+        char padChar = ' ',
+        ReadOnlySpan<char> format = default,
+        IFormatProvider? provider = null
+    )
+        where T : ISpanFormattable
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(width);
+
+        int start = Length;
+        Append(value, format, provider);
+
+        int padCount = width - (Length - start);
+        if (padCount <= 0)
+            return;
+
+        if (leftAlign)
+        {
+            AppendPadding(padCount, padChar);
+            return;
+        }
+
+        InsertPadding(start, padCount, padChar);
+    }
+
+    /// <summary>
     /// Resets the builder to empty, retaining the current backing buffer for reuse.
     /// Does not return any rented <see cref="ArrayPool{T}"/> buffer.
     /// </summary>
@@ -847,6 +1142,21 @@ public ref struct ValueStringBuilder
     public void TrimEnd(char trimChar)
     {
         while (Length > 0 && _chars[Length - 1] == trimChar)
+            Length--;
+    }
+
+    /// <summary>
+    /// Removes all trailing characters that are present in <paramref name="trimChars"/>.
+    /// If the builder is empty or <paramref name="trimChars"/> is empty, this is a no-op.
+    /// </summary>
+    /// <param name="trimChars">The set of characters to remove from the end.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void TrimEnd(ReadOnlySpan<char> trimChars)
+    {
+        if (trimChars.IsEmpty)
+            return;
+
+        while (Length > 0 && trimChars.Contains(_chars[Length - 1]))
             Length--;
     }
 
@@ -897,6 +1207,31 @@ public ref struct ValueStringBuilder
         _chars = _arrayFromPool = newArray;
         if (toReturn is not null)
             ArrayPool<char>.Shared.Return(toReturn);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void AppendPadding(int count, char padChar)
+    {
+        if (count <= 0)
+            return;
+        if (Length + count > _chars.Length)
+            Grow(count);
+
+        _chars.Slice(Length, count).Fill(padChar);
+        Length += count;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void InsertPadding(int start, int count, char padChar)
+    {
+        if (count <= 0)
+            return;
+        if (Length + count > _chars.Length)
+            Grow(count);
+
+        _chars[start..Length].CopyTo(_chars[(start + count)..]);
+        _chars.Slice(start, count).Fill(padChar);
+        Length += count;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

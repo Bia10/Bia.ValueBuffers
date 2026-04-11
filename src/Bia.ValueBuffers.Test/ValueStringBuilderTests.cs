@@ -233,6 +233,19 @@ public sealed class ValueStringBuilderTests
         await Assert.That(Build()).IsEqualTo("hello" + Environment.NewLine);
     }
 
+    [Test]
+    public async Task AppendLine_SpanFormattable_AppendsFormattedValueThenNewline()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.AppendLine(255, "X4", System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("00FF" + Environment.NewLine);
+    }
+
     // ── WriteTo ───────────────────────────────────────────────────────────────
 
     [Test]
@@ -323,6 +336,61 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Write).ThrowsExactly<ArgumentNullException>();
+    }
+
+    // ── AppendPadded ─────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task AppendPadded_Span_LeftAlign_AppendsTrailingPadding()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendPadded("id".AsSpan(), 5, leftAlign: true, padChar: '.');
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("id...");
+    }
+
+    [Test]
+    public async Task AppendPadded_SpanFormattable_RightAlign_InsertsLeadingPadding()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.Append('[');
+            vsb.AppendPadded(42, 5, leftAlign: false, padChar: '0');
+            vsb.Append(']');
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[00042]");
+    }
+
+    [Test]
+    public async Task AppendPadded_NullString_TreatedAsEmptyText()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendPadded((string?)null, 3, leftAlign: false, padChar: '_');
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("___");
+    }
+
+    [Test]
+    public async Task AppendPadded_NegativeWidth_ThrowsArgumentOutOfRangeException()
+    {
+        static void Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendPadded("x".AsSpan(), -1);
+        }
+
+        await Assert.That(Build).ThrowsExactly<ArgumentOutOfRangeException>();
     }
 
     // ── Append numeric types ──────────────────────────────────────────────────
@@ -689,6 +757,20 @@ public sealed class ValueStringBuilderTests
     }
 
     [Test]
+    public async Task AppendJoin_CharSeparator_SpanFormattableSpan_FormatsEachElement()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            int[] values = [10, 20, 30];
+            vsb.AppendJoin('|', (ReadOnlySpan<int>)values, "D2", System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("10|20|30");
+    }
+
+    [Test]
     public async Task AppendJoin_SpanSeparator_SpanFormattableSpan_EmptySequence_ProducesEmptyString()
     {
         static string Build()
@@ -713,6 +795,20 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Build()).IsEqualTo("000A, 0014, 001E");
+    }
+
+    [Test]
+    public async Task AppendJoin_CharSeparator_SpanFormattableEnumerable_FormatsEachElement()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            IEnumerable<int> values = Yield(10, 20, 30);
+            vsb.AppendJoin('|', values, "D2", System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("10|20|30");
     }
 
     [Test]
@@ -859,6 +955,20 @@ public sealed class ValueStringBuilderTests
     }
 
     [Test]
+    public async Task AppendEnclosedJoin_CharSeparator_SpanFormattableSpan_AddsPrefixAndSuffix()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            int[] values = [1, 2, 3];
+            vsb.AppendEnclosedJoin("[".AsSpan(), '|', "]".AsSpan(), (ReadOnlySpan<int>)values, "D2");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[01|02|03]");
+    }
+
+    [Test]
     public async Task AppendEnclosedJoin_SpanFormattableSpan_EmptySequence_StillWritesEnclosure()
     {
         static string Build()
@@ -890,6 +1000,27 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Build()).IsEqualTo("[01, 02, 03]");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoin_CharSeparator_SpanFormattableEnumerable_AddsPrefixAndSuffix()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            IEnumerable<int> values = Yield(1, 2, 3);
+            vsb.AppendEnclosedJoin(
+                "[".AsSpan(),
+                '|',
+                "]".AsSpan(),
+                values,
+                "D2",
+                System.Globalization.CultureInfo.InvariantCulture
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[01|02|03]");
     }
 
     [Test]
@@ -1140,6 +1271,34 @@ public sealed class ValueStringBuilderTests
         await Assert.That(Build()).IsEqualTo(",a,b,c");
     }
 
+    [Test]
+    public async Task TrimEnd_TrimSet_RemovesAllTrailingMatches()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.Append("value |, ");
+            vsb.TrimEnd(" |,".AsSpan());
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("value");
+    }
+
+    [Test]
+    public async Task TrimEnd_TrimSet_EmptySet_IsNoOp()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.Append("hello");
+            vsb.TrimEnd(ReadOnlySpan<char>.Empty);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("hello");
+    }
+
     // ── AppendHex(byte) ───────────────────────────────────────────────────────
 
     [Test]
@@ -1179,6 +1338,19 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Build()).IsEqualTo("0A");
+    }
+
+    [Test]
+    public async Task AppendHex_ByteWithPrefix_AppendsPrefix()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            vsb.AppendHex((byte)0x0A, "0x".AsSpan());
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("0x0A");
     }
 
     [Test]
@@ -1222,6 +1394,20 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Build()).IsEqualTo("DE-AD-BE-EF");
+    }
+
+    [Test]
+    public async Task AppendHex_ByteSpanWithPrefixAndSeparator_FormatsOutput()
+    {
+        static string Build()
+        {
+            byte[] data = [0xDE, 0xAD];
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendHex((ReadOnlySpan<byte>)data, "0x".AsSpan(), "-".AsSpan());
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("0xDE-AD");
     }
 
     [Test]
@@ -1289,6 +1475,19 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Build()).IsEqualTo("DEADBEEF");
+    }
+
+    [Test]
+    public async Task AppendHex_UIntWithPrefix_AppendsPrefix()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendHex(0xDEADBEEFu, "0x".AsSpan());
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("0xDEADBEEF");
     }
 
     [Test]

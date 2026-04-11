@@ -105,42 +105,48 @@ public partial class ReadMeTest
         IEnumerable<int> ids = [7, 42, 99];
         Span<char> buf4 = stackalloc char[64];
         var sb4 = new ValueStringBuilder(buf4);
-        sb4.AppendJoin(", ".AsSpan(), ids, "D3");
-        string joinedIds = sb4.ToString(); // "007, 042, 099"
+        sb4.AppendJoin('|', ids, "D3");
+        string joinedIds = sb4.ToString(); // "007|042|099"
 
-        // Formatter structs are still the better fit when each item needs custom layout
+        // AppendPadded keeps fixed-width columns readable without interpolation fallback
         Span<char> buf5 = stackalloc char[64];
         var sb5 = new ValueStringBuilder(buf5);
-        sb5.AppendJoin(" | ".AsSpan(), items, new SlotFormatter());
-        string formattedSlots = sb5.ToString(); // "#01 | #02 | #03"
+        sb5.AppendPadded("slot".AsSpan(), 8);
+        sb5.AppendPadded(12, 4, leftAlign: false, padChar: '0');
+        string padded = sb5.ToString(); // "slot    0012"
 
-        // Span-based hex helpers handle both contiguous output and separated byte dumps
+        // Formatter structs are still the better fit when each item needs custom layout
         byte[] payload = [0xDE, 0xAD, 0xBE, 0xEF];
         Span<char> buf6 = stackalloc char[32];
         var sb6 = new ValueStringBuilder(buf6);
-        sb6.AppendHex(payload);
-        sb6.Append(' ');
-        sb6.AppendHex(payload, "-".AsSpan());
-        string hex = sb6.ToString(); // "DEADBEEF DE-AD-BE-EF"
+        sb6.AppendJoin(" | ".AsSpan(), items, new SlotFormatter());
+        string formattedSlots = sb6.ToString(); // "#01 | #02 | #03"
 
-        // WriteEncodedTo: bridge staged text directly into a caller-owned byte buffer
+        // Span-based hex helpers now support prefixed byte dumps directly on the builder
         Span<char> buf7 = stackalloc char[32];
         var sb7 = new ValueStringBuilder(buf7);
-        sb7.Append("Caf\u00E9");
+        sb7.AppendHex(payload, "0x".AsSpan(), "-".AsSpan());
+        string hex = sb7.ToString(); // "0xDE-AD-BE-EF"
+
+        // WriteEncodedTo: bridge staged text directly into a caller-owned byte buffer
+        Span<char> buf8 = stackalloc char[32];
+        var sb8 = new ValueStringBuilder(buf8);
+        sb8.Append("Caf\u00E9");
         Span<byte> bytes = stackalloc byte[16];
         var bb = new ValueByteBuffer(bytes);
-        sb7.WriteEncodedTo(Encoding.UTF8, ref bb);
+        sb8.WriteEncodedTo(Encoding.UTF8, ref bb);
         ReadOnlySpan<byte> utf8 = bb.WrittenSpan; // [43 61 66 C3 A9]
 
         _ = result;
         _ = joined;
         _ = joinedIds;
+        _ = padded;
         _ = formattedSlots;
         _ = hex;
         _ = utf8;
 
         bb.Dispose();
-        sb7.Dispose();
+        sb8.Dispose();
     }
 
     [Test]
@@ -205,10 +211,16 @@ public partial class ReadMeTest
         bb3.WriteUtf8(255, "X4");
         ReadOnlySpan<byte> utf8Formatted = bb3.WrittenSpan; // [02 30 30 46 46]
 
+        // WriteTo: push the written span to a stream without first calling ToArray()
+        using var stream = new MemoryStream();
+        bb3.WriteTo(stream);
+        byte[] streamed = stream.ToArray();
+
         _ = length;
         _ = copy;
         _ = encoded;
         _ = utf8Formatted;
+        _ = streamed;
     }
 
     [Test]
