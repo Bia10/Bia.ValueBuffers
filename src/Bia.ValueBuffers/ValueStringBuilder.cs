@@ -346,6 +346,48 @@ public ref struct ValueStringBuilder
     public void AppendHex(ulong value) => AppendHexCore(value, 16);
 
     /// <summary>
+    /// Appends the uppercase hexadecimal representation of each byte in <paramref name="bytes"/>
+    /// without allocating a temporary string.
+    /// </summary>
+    /// <param name="bytes">The bytes to format as contiguous two-digit hex pairs. An empty span is a no-op.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty)
+            return;
+
+        int requiredChars = checked(bytes.Length * 2);
+        if (Length + requiredChars > _chars.Length)
+            Grow(requiredChars);
+
+        AppendHexCore(bytes, default);
+    }
+
+    /// <summary>
+    /// Appends the uppercase hexadecimal representation of each byte in <paramref name="bytes"/>,
+    /// inserting <paramref name="separator"/> between consecutive bytes.
+    /// </summary>
+    /// <param name="bytes">The bytes to format. An empty span is a no-op.</param>
+    /// <param name="separator">The text inserted between consecutive hex byte pairs. An empty separator produces contiguous output.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(ReadOnlySpan<byte> bytes, ReadOnlySpan<char> separator)
+    {
+        if (bytes.IsEmpty)
+            return;
+        if (separator.IsEmpty)
+        {
+            AppendHex(bytes);
+            return;
+        }
+
+        int requiredChars = checked((bytes.Length * 2) + ((bytes.Length - 1) * separator.Length));
+        if (Length + requiredChars > _chars.Length)
+            Grow(requiredChars);
+
+        AppendHexCore(bytes, separator);
+    }
+
+    /// <summary>
     /// Appends a platform-appropriate newline (<see cref="Environment.NewLine"/>).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -479,6 +521,33 @@ public ref struct ValueStringBuilder
 
     /// <summary>
     /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
+    /// formatting each element directly into the builder.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="separator">The string placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="format">An optional format string applied to each element.</param>
+    /// <param name="provider">An optional culture-specific format provider.</param>
+    public void AppendJoin<T>(
+        ReadOnlySpan<char> separator,
+        IEnumerable<T> values,
+        ReadOnlySpan<char> format = default,
+        IFormatProvider? provider = null
+    )
+        where T : ISpanFormattable
+    {
+        bool first = true;
+        foreach (T item in values)
+        {
+            if (!first)
+                Append(separator);
+            Append(item, format, provider);
+            first = false;
+        }
+    }
+
+    /// <summary>
+    /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
     /// formatting each element via the caller-supplied <paramref name="formatter"/>.
     /// </summary>
     /// <typeparam name="T">The element type.</typeparam>
@@ -583,6 +652,32 @@ public ref struct ValueStringBuilder
         ReadOnlySpan<char> separator,
         ReadOnlySpan<char> suffix,
         ReadOnlySpan<T> values,
+        ReadOnlySpan<char> format = default,
+        IFormatProvider? provider = null
+    )
+        where T : ISpanFormattable
+    {
+        Append(prefix);
+        AppendJoin(separator, values, format, provider);
+        Append(suffix);
+    }
+
+    /// <summary>
+    /// Appends <paramref name="prefix"/>, then a separator-delimited list of <paramref name="values"/>,
+    /// then <paramref name="suffix"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="prefix">The text written before the joined values.</param>
+    /// <param name="separator">The text placed between consecutive elements.</param>
+    /// <param name="suffix">The text written after the joined values.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="format">An optional format string applied to each element.</param>
+    /// <param name="provider">An optional culture-specific format provider.</param>
+    public void AppendEnclosedJoin<T>(
+        ReadOnlySpan<char> prefix,
+        ReadOnlySpan<char> separator,
+        ReadOnlySpan<char> suffix,
+        IEnumerable<T> values,
         ReadOnlySpan<char> format = default,
         IFormatProvider? provider = null
     )
@@ -813,6 +908,28 @@ public ref struct ValueStringBuilder
         int destinationIndex = Length;
         for (int shift = (digits - 1) * 4; shift >= 0; shift -= 4)
             _chars[destinationIndex++] = (char)table[(int)((value >> shift) & 0xF)];
+        Length = destinationIndex;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void AppendHexCore(ReadOnlySpan<byte> bytes, ReadOnlySpan<char> separator)
+    {
+        ReadOnlySpan<byte> table = "0123456789ABCDEF"u8;
+        int destinationIndex = Length;
+
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            if (i > 0 && !separator.IsEmpty)
+            {
+                separator.CopyTo(_chars[destinationIndex..]);
+                destinationIndex += separator.Length;
+            }
+
+            byte value = bytes[i];
+            _chars[destinationIndex++] = (char)table[value >> 4];
+            _chars[destinationIndex++] = (char)table[value & 0x0F];
+        }
+
         Length = destinationIndex;
     }
 }

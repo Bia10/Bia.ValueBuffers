@@ -95,35 +95,52 @@ public partial class ReadMeTest
         sb2.Dispose();
 
         // AppendEnclosedJoin: format span-backed numeric sequences without intermediate strings
-        var items = new[] { 10, 20, 30 };
+        var items = new[] { 1, 2, 3 };
         Span<char> buf3 = stackalloc char[64];
         var sb3 = new ValueStringBuilder(buf3);
         sb3.AppendEnclosedJoin("[".AsSpan(), ", ".AsSpan(), "]".AsSpan(), items, "D2");
-        string joined = sb3.ToString(); // "[10, 20, 30]"
+        string joined = sb3.ToString(); // "[01, 02, 03]"
 
-        // Fixed-width hex helpers remove repeated byte slicing for packed values
-        Span<char> buf4 = stackalloc char[16];
+        // IEnumerable<T> joins keep projected or grouped primitive sequences on the builder path
+        IEnumerable<int> ids = [7, 42, 99];
+        Span<char> buf4 = stackalloc char[64];
         var sb4 = new ValueStringBuilder(buf4);
-        sb4.Append("0x");
-        sb4.AppendHex(0xDEADBEEFu);
-        string hex = sb4.ToString(); // "0xDEADBEEF"
+        sb4.AppendJoin(", ".AsSpan(), ids, "D3");
+        string joinedIds = sb4.ToString(); // "007, 042, 099"
+
+        // Formatter structs are still the better fit when each item needs custom layout
+        Span<char> buf5 = stackalloc char[64];
+        var sb5 = new ValueStringBuilder(buf5);
+        sb5.AppendJoin(" | ".AsSpan(), items, new SlotFormatter());
+        string formattedSlots = sb5.ToString(); // "#01 | #02 | #03"
+
+        // Span-based hex helpers handle both contiguous output and separated byte dumps
+        byte[] payload = [0xDE, 0xAD, 0xBE, 0xEF];
+        Span<char> buf6 = stackalloc char[32];
+        var sb6 = new ValueStringBuilder(buf6);
+        sb6.AppendHex(payload);
+        sb6.Append(' ');
+        sb6.AppendHex(payload, "-".AsSpan());
+        string hex = sb6.ToString(); // "DEADBEEF DE-AD-BE-EF"
 
         // WriteEncodedTo: bridge staged text directly into a caller-owned byte buffer
-        Span<char> buf5 = stackalloc char[32];
-        var sb5 = new ValueStringBuilder(buf5);
-        sb5.Append("Caf\u00E9");
+        Span<char> buf7 = stackalloc char[32];
+        var sb7 = new ValueStringBuilder(buf7);
+        sb7.Append("Caf\u00E9");
         Span<byte> bytes = stackalloc byte[16];
         var bb = new ValueByteBuffer(bytes);
-        sb5.WriteEncodedTo(Encoding.UTF8, ref bb);
+        sb7.WriteEncodedTo(Encoding.UTF8, ref bb);
         ReadOnlySpan<byte> utf8 = bb.WrittenSpan; // [43 61 66 C3 A9]
 
         _ = result;
         _ = joined;
+        _ = joinedIds;
+        _ = formattedSlots;
         _ = hex;
         _ = utf8;
 
         bb.Dispose();
-        sb5.Dispose();
+        sb7.Dispose();
     }
 
     [Test]
@@ -181,9 +198,17 @@ public partial class ReadMeTest
         bb2.WriteEncoded("Caf\u00E9".AsSpan(), Encoding.Latin1);
         ReadOnlySpan<byte> encoded = bb2.WrittenSpan; // [01 43 61 66 E9]
 
+        // WriteUtf8: format UTF-8-first values directly into the byte buffer without a char intermediary
+        Span<byte> buf3 = stackalloc byte[32];
+        using var bb3 = new ValueByteBuffer(buf3);
+        bb3.Write((byte)0x02); // record type
+        bb3.WriteUtf8(255, "X4");
+        ReadOnlySpan<byte> utf8Formatted = bb3.WrittenSpan; // [02 30 30 46 46]
+
         _ = length;
         _ = copy;
         _ = encoded;
+        _ = utf8Formatted;
     }
 
     [Test]
@@ -215,6 +240,15 @@ public partial class ReadMeTest
         _ = name2;
         _ = nested;
         _ = pos;
+    }
+
+    readonly struct SlotFormatter : IValueStringBuilderFormatter<int>
+    {
+        public void Append(ref ValueStringBuilder builder, int value)
+        {
+            builder.Append('#');
+            builder.Append(value, "D2");
+        }
     }
 
     // ─────────────────────────────────────────────────────────────

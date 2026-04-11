@@ -4,6 +4,15 @@ All notable changes to this project are documented in [GitHub Releases](https://
 
 This project uses [MinVer](https://github.com/adamralph/minver) for semantic versioning based on git tags.
 
+## [0.6.0] - 2026-04-11
+
+### Added
+
+- **`ValueStringBuilder.AppendJoin<T>(ReadOnlySpan<char>, IEnumerable<T>, ...) where T : ISpanFormattable`** — formats non-span primitive and other `ISpanFormattable` sequences directly into the builder without forcing `ToArray()` materialization.
+- **`ValueStringBuilder.AppendEnclosedJoin<T>(ReadOnlySpan<char>, ReadOnlySpan<char>, ReadOnlySpan<char>, IEnumerable<T>, ...) where T : ISpanFormattable`** — adds prefix/join/suffix support for enumerable `ISpanFormattable` sequences.
+- **`ValueStringBuilder.AppendHex(ReadOnlySpan<byte>)`** and **`AppendHex(ReadOnlySpan<byte>, ReadOnlySpan<char>)`** — builder-side bulk hex helpers for contiguous byte spans and separated byte dumps.
+- **`ValueByteBuffer.WriteUtf8<T>(T, ReadOnlySpan<char>, IFormatProvider?) where T : IUtf8SpanFormattable`** — formats UTF-8-first values directly into the byte buffer without a temporary char buffer.
+
 ## [0.5.0] - 2026-04-11
 
 ### Added

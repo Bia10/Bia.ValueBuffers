@@ -111,6 +111,36 @@ public ref struct ValueByteBuffer
         AdvanceLength(written);
     }
 
+    /// <summary>
+    /// Formats any <see cref="IUtf8SpanFormattable"/> value directly into the backing buffer
+    /// as UTF-8 bytes without going through a temporary char buffer.
+    /// </summary>
+    /// <typeparam name="T">
+    /// Any type that implements <see cref="IUtf8SpanFormattable"/>, such as numeric primitives,
+    /// <see cref="Guid"/>, <see cref="DateTime"/>, or a custom struct.
+    /// </typeparam>
+    /// <param name="value">The value to format.</param>
+    /// <param name="format">
+    /// An optional format string passed to <see cref="IUtf8SpanFormattable.TryFormat"/>. Pass
+    /// <see langword="default"/> (or omit) for the default format.
+    /// </param>
+    /// <param name="provider">
+    /// An optional culture-specific format provider. Pass <see langword="null"/> (or omit) to
+    /// use the current culture.
+    /// </param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteUtf8<T>(T value, ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+        where T : IUtf8SpanFormattable
+    {
+        if (value.TryFormat(_bytes[Length..], out int written, format, provider))
+        {
+            Length += written;
+            return;
+        }
+
+        WriteUtf8Slow(value, format, provider);
+    }
+
     /// <summary>Writes a <see cref="ushort"/> in little-endian byte order.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteUInt16LittleEndian(ushort value)
@@ -322,5 +352,16 @@ public ref struct ValueByteBuffer
         _bytes = _arrayFromPool = newArray;
         if (toReturn is not null)
             ArrayPool<byte>.Shared.Return(toReturn);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WriteUtf8Slow<T>(T value, ReadOnlySpan<char> format, IFormatProvider? provider)
+        where T : IUtf8SpanFormattable
+    {
+        int written;
+        Grow(32);
+        while (!value.TryFormat(_bytes[Length..], out written, format, provider))
+            Grow(_bytes.Length);
+        Length += written;
     }
 }

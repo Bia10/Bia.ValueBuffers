@@ -702,6 +702,37 @@ public sealed class ValueStringBuilderTests
     }
 
     [Test]
+    public async Task AppendJoin_SpanSeparator_SpanFormattableEnumerable_FormatsEachElement()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            IEnumerable<int> values = Yield(10, 20, 30);
+            vsb.AppendJoin(", ".AsSpan(), values, "X4", System.Globalization.CultureInfo.InvariantCulture);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("000A, 0014, 001E");
+    }
+
+    [Test]
+    public async Task AppendJoin_SpanSeparator_SpanFormattableEnumerable_EmptySequence_ProducesEmptyString()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendJoin(
+                ", ".AsSpan(),
+                Array.Empty<int>(),
+                provider: System.Globalization.CultureInfo.InvariantCulture
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo(string.Empty);
+    }
+
+    [Test]
     public async Task AppendJoin_NullElement_TreatedAsEmptyString()
     {
         static string Build()
@@ -834,6 +865,40 @@ public sealed class ValueStringBuilderTests
         {
             var vsb = new ValueStringBuilder(new char[8]);
             vsb.AppendEnclosedJoin("[".AsSpan(), ", ".AsSpan(), "]".AsSpan(), ReadOnlySpan<int>.Empty);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[]");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoin_SpanFormattableEnumerable_AddsPrefixAndSuffix()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            IEnumerable<int> values = Yield(1, 2, 3);
+            vsb.AppendEnclosedJoin(
+                "[".AsSpan(),
+                ", ".AsSpan(),
+                "]".AsSpan(),
+                values,
+                "D2",
+                System.Globalization.CultureInfo.InvariantCulture
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[01, 02, 03]");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoin_SpanFormattableEnumerable_EmptySequence_StillWritesEnclosure()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            vsb.AppendEnclosedJoin("[".AsSpan(), ", ".AsSpan(), "]".AsSpan(), Array.Empty<int>());
             return vsb.ToString();
         }
 
@@ -1129,6 +1194,61 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Build()).IsEqualTo("000F10ABFF");
+    }
+
+    [Test]
+    public async Task AppendHex_ByteSpan_FormatsContiguousOutput()
+    {
+        static string Build()
+        {
+            byte[] data = [0x00, 0x0F, 0x10, 0xAB, 0xFF];
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendHex((ReadOnlySpan<byte>)data);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("000F10ABFF");
+    }
+
+    [Test]
+    public async Task AppendHex_ByteSpanWithSeparator_FormatsSeparatedOutput()
+    {
+        static string Build()
+        {
+            byte[] data = [0xDE, 0xAD, 0xBE, 0xEF];
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendHex((ReadOnlySpan<byte>)data, "-".AsSpan());
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("DE-AD-BE-EF");
+    }
+
+    [Test]
+    public async Task AppendHex_ByteSpan_EmptySpan_IsNoOp()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            vsb.AppendHex(ReadOnlySpan<byte>.Empty);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task AppendHex_ByteSpanWithSeparator_ForcesGrow_OutputPreserved()
+    {
+        static string Build()
+        {
+            byte[] data = [0xDE, 0xAD];
+            var vsb = new ValueStringBuilder(new char[2]);
+            vsb.AppendHex((ReadOnlySpan<byte>)data, " ".AsSpan());
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("DE AD");
     }
 
     [Test]

@@ -621,6 +621,72 @@ public sealed class ValueByteBufferTests
         await Assert.That(Run).ThrowsExactly<ArgumentNullException>();
     }
 
+    // ── WriteUtf8 ─────────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task WriteUtf8_IntWithFormat_BytesMatchEncodingOutput()
+    {
+        static byte[] Run()
+        {
+            var buf = new ValueByteBuffer(new byte[4]);
+            buf.WriteUtf8(255, "X4");
+            return buf.ToArray();
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(Encoding.UTF8.GetBytes(255.ToString("X4")));
+    }
+
+    [Test]
+    public async Task WriteUtf8_WithProvider_AppendsToExistingBytes()
+    {
+        static byte[] Run()
+        {
+            var buf = new ValueByteBuffer(new byte[4]);
+            buf.Write((byte)0x01);
+            buf.WriteUtf8(1234567, "N0", System.Globalization.CultureInfo.InvariantCulture);
+            return buf.ToArray();
+        }
+
+        byte[] expectedFormatted = Encoding.UTF8.GetBytes(
+            1234567.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)
+        );
+        byte[] expected = [0x01, .. expectedFormatted];
+        await Assert.That(Run()).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task WriteUtf8_Guid_DefaultFormat_BytesMatchEncodingOutput()
+    {
+        static byte[] Run()
+        {
+            var value = new Guid("12345678-1234-1234-1234-123456789abc");
+            var buf = new ValueByteBuffer(new byte[8]);
+            buf.WriteUtf8(value);
+            return buf.ToArray();
+        }
+
+        await Assert
+            .That(Run())
+            .IsEquivalentTo(Encoding.UTF8.GetBytes(new Guid("12345678-1234-1234-1234-123456789abc").ToString()));
+    }
+
+    [Test]
+    public async Task WriteUtf8_LargeFormattedOutput_ForcesGrow()
+    {
+        static byte[] Run()
+        {
+            var buf = new ValueByteBuffer(new byte[1]);
+            buf.WriteUtf8(1, "D50", System.Globalization.CultureInfo.InvariantCulture);
+            return buf.ToArray();
+        }
+
+        await Assert
+            .That(Run())
+            .IsEquivalentTo(
+                Encoding.UTF8.GetBytes(1.ToString("D50", System.Globalization.CultureInfo.InvariantCulture))
+            );
+    }
+
     // ── WriteInt32LittleEndianAll ─────────────────────────────────────────────
 
     [Test]

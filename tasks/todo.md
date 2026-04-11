@@ -1,19 +1,24 @@
 # Current Task
 
-- [x] Finalize the 0.5.0 versus 0.6.0 split in the upstream improvements note.
-- [x] Implement the 0.5.0 encoding bridge on the library surface.
-- [x] Add tests and README/doc updates for the new API.
+- [x] Add `IEnumerable<T>` join overloads for `ISpanFormattable` values.
+- [x] Add span-based `AppendHex` helpers for `ReadOnlySpan<byte>`.
+- [x] Add UTF-8-first formatting helpers on `ValueByteBuffer`.
+- [x] Expand README/changelog/public API output for the 0.6.0 APIs.
 - [x] Run formatting and targeted validation, then capture the result.
 
-# Release Split
+# 0.6.0 Scope
 
-- [x] 0.5.0: ship the encoded-bytes bridge as one cohesive improvement.
-- [x] 0.5.0: update consumer-facing docs/examples for the bridge.
-- [x] 0.6.0: follow with non-span `ISpanFormattable` joins, bulk hex span helpers, and UTF-8-first byte-buffer formatting.
+- [x] `ValueStringBuilder.AppendJoin<T>(ReadOnlySpan<char>, IEnumerable<T>, ReadOnlySpan<char>, IFormatProvider?) where T : ISpanFormattable`
+- [x] `ValueStringBuilder.AppendEnclosedJoin<T>(ReadOnlySpan<char>, ReadOnlySpan<char>, ReadOnlySpan<char>, IEnumerable<T>, ReadOnlySpan<char>, IFormatProvider?) where T : ISpanFormattable`
+- [x] `ValueStringBuilder.AppendHex(ReadOnlySpan<byte>)`
+- [x] `ValueStringBuilder.AppendHex(ReadOnlySpan<byte>, ReadOnlySpan<char> separator)`
+- [x] `ValueByteBuffer.WriteUtf8<T>(T, ReadOnlySpan<char>, IFormatProvider?) where T : IUtf8SpanFormattable`
 
 # Result
 
-- Implemented `ValueByteBuffer.WriteEncoded(ReadOnlySpan<char>, Encoding)`.
-- Implemented `ValueStringBuilder.WriteEncodedTo(Encoding, ref ValueByteBuffer)`.
-- Added tests for UTF-8, non-UTF8, empty-input, and null-encoding cases.
-- Updated the upstream planning note, README examples, changelog, and public API reference.
+- [x] API changes implemented.
+- [x] Tests added for joins, hex spans, and UTF-8 formatting.
+- [x] README, changelog, and public API reference updated.
+- [x] Formatting and targeted tests completed successfully.
+
+- Targeted validation passed: 123 tests, 0 failures.
