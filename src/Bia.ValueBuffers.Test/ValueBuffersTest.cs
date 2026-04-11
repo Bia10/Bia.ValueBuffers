@@ -1,4 +1,4 @@
-namespace Bia.ValueBuffers.Test;
+﻿namespace Bia.ValueBuffers.Test;
 
 /// <summary>
 /// Smoke tests verifying the library assembly loads and the primary types are usable.

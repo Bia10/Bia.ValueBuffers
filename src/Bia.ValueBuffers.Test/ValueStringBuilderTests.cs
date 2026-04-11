@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using Bia.ValueBuffers;
 
 namespace Bia.ValueBuffers.Test;
@@ -618,5 +618,85 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Build()).IsEqualTo("a::c");
+    }
+
+    // ── WrittenSpan ───────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task WrittenSpan_ReturnsCorrectSliceWithoutToString()
+    {
+        static bool Run()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.Append("hello");
+            return vsb.WrittenSpan.SequenceEqual("hello".AsSpan());
+        }
+
+        await Assert.That(Run()).IsTrue();
+    }
+
+    [Test]
+    public async Task WrittenSpan_WhenEmpty_ReturnsEmptySpan()
+    {
+        static bool Run()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            return vsb.WrittenSpan.IsEmpty;
+        }
+
+        await Assert.That(Run()).IsTrue();
+    }
+
+    // ── AppendJoin<T> delegate overloads ─────────────────────────────────────
+
+    [Test]
+    public async Task AppendJoinDelegate_CharSeparator_JoinsIntegers()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.AppendJoin(',', [1, 2, 3], static (ref ValueStringBuilder b, int v) => b.Append(v));
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("1,2,3");
+    }
+
+    [Test]
+    public async Task AppendJoinDelegate_SpanSeparator_JoinsStrings()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendJoin(" | ".AsSpan(), ["a", "b", "c"], static (ref ValueStringBuilder b, string v) => b.Append(v));
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("a | b | c");
+    }
+
+    [Test]
+    public async Task AppendJoinDelegate_EmptySequence_ProducesEmptyString()
+    {
+        static string BuildChar()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendJoin(',', Array.Empty<int>(), static (ref ValueStringBuilder b, int v) => b.Append(v));
+            return vsb.ToString();
+        }
+
+        static string BuildSpan()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendJoin(
+                " | ".AsSpan(),
+                Array.Empty<string>(),
+                static (ref ValueStringBuilder b, string v) => b.Append(v)
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(BuildChar()).IsEqualTo(string.Empty);
+        await Assert.That(BuildSpan()).IsEqualTo(string.Empty);
     }
 }

@@ -1,4 +1,4 @@
-using Bia.ValueBuffers;
+﻿using Bia.ValueBuffers;
 
 namespace Bia.ValueBuffers.Test;
 
@@ -443,5 +443,216 @@ public sealed class ValueRingBufferTests
         var (count, val) = Run();
         await Assert.That(count).IsEqualTo(1);
         await Assert.That(val).IsEqualTo(7);
+    }
+
+    // ── Indexer ──────────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task Indexer_Zero_ReturnsOldestElement()
+    {
+        static int Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            rb.Write(10);
+            rb.Write(20);
+            rb.Write(30);
+            rb.Write(40);
+            return rb[0];
+        }
+
+        await Assert.That(Run()).IsEqualTo(10);
+    }
+
+    [Test]
+    public async Task Indexer_CountMinusOne_ReturnsNewestElement()
+    {
+        static int Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            rb.Write(10);
+            rb.Write(20);
+            rb.Write(30);
+            return rb[rb.Count - 1];
+        }
+
+        await Assert.That(Run()).IsEqualTo(30);
+    }
+
+    [Test]
+    public async Task Indexer_NegativeIndex_ThrowsArgumentOutOfRangeException()
+    {
+        static void Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            rb.Write(1);
+            _ = rb[-1];
+        }
+
+        await Assert.That(Run).ThrowsExactly<ArgumentOutOfRangeException>();
+    }
+
+    [Test]
+    public async Task Indexer_IndexEqualToCount_ThrowsArgumentOutOfRangeException()
+    {
+        static void Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            rb.Write(1);
+            _ = rb[1];
+        }
+
+        await Assert.That(Run).ThrowsExactly<ArgumentOutOfRangeException>();
+    }
+
+    [Test]
+    public async Task Indexer_AfterWrapAround_ReturnsCorrectElements()
+    {
+        static (int oldest, int newest) Run()
+        {
+            // Capacity 4, write 6 items → oldest 2 are evicted
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            rb.Write(1);
+            rb.Write(2);
+            rb.Write(3);
+            rb.Write(4);
+            rb.Write(5); // evicts 1
+            rb.Write(6); // evicts 2
+            return (rb[0], rb[rb.Count - 1]);
+        }
+
+        var (oldest, newest) = Run();
+        await Assert.That(oldest).IsEqualTo(3);
+        await Assert.That(newest).IsEqualTo(6);
+    }
+
+    // ── Drain ─────────────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task Drain_MovesAllElementsToDestination()
+    {
+        static int[] Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            rb.Write(10);
+            rb.Write(20);
+            rb.Write(30);
+            int[] dest = new int[3];
+            rb.Drain(dest);
+            return dest;
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(new[] { 10, 20, 30 });
+    }
+
+    [Test]
+    public async Task Drain_ResetsCountToZero()
+    {
+        static int Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            rb.Write(1);
+            rb.Write(2);
+            int[] dest = new int[2];
+            rb.Drain(dest);
+            return rb.Count;
+        }
+
+        await Assert.That(Run()).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Drain_TooSmallDestination_ThrowsArgumentException()
+    {
+        static void Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            rb.Write(1);
+            rb.Write(2);
+            rb.Write(3);
+            rb.Drain(new int[2]);
+        }
+
+        await Assert.That(Run).ThrowsExactly<ArgumentException>();
+    }
+
+    [Test]
+    public async Task Drain_SubsequentWriteStartsFromBeginning()
+    {
+        static (int count, int first) Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            rb.Write(1);
+            rb.Write(2);
+            rb.Drain(new int[2]);
+            rb.Write(99);
+            return (rb.Count, rb[0]);
+        }
+
+        var (count, first) = Run();
+        await Assert.That(count).IsEqualTo(1);
+        await Assert.That(first).IsEqualTo(99);
+    }
+
+    // ── ToArray ───────────────────────────────────────────────────────────────
+
+    [Test]
+    public async Task ToArray_EmptyBuffer_ReturnsEmptyArray()
+    {
+        static int[] Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            return rb.ToArray();
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(Array.Empty<int>());
+    }
+
+    [Test]
+    public async Task ToArray_FullBuffer_ReturnsCorrectFIFOOrder()
+    {
+        static int[] Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            rb.Write(10);
+            rb.Write(20);
+            rb.Write(30);
+            rb.Write(40);
+            return rb.ToArray();
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(new[] { 10, 20, 30, 40 });
+    }
+
+    [Test]
+    public async Task ToArray_PartialFill_ReturnsOnlyWrittenElements()
+    {
+        static int[] Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[8]);
+            rb.Write(5);
+            rb.Write(6);
+            rb.Write(7);
+            return rb.ToArray();
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(new[] { 5, 6, 7 });
+    }
+
+    [Test]
+    public async Task ToArray_AfterWrapAround_ReturnsCorrectFIFOOrder()
+    {
+        static int[] Run()
+        {
+            var rb = new ValueRingBuffer<int>(new int[4]);
+            rb.Write(1);
+            rb.Write(2);
+            rb.Write(3);
+            rb.Write(4);
+            rb.Write(5); // evicts 1
+            rb.Write(6); // evicts 2
+            return rb.ToArray();
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(new[] { 3, 4, 5, 6 });
     }
 }
