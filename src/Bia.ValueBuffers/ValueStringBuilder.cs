@@ -1,4 +1,5 @@
 ﻿using System.Buffers;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -85,6 +86,30 @@ public ref struct ValueStringBuilder
         if (value is null)
             return;
         Append(value.AsSpan());
+    }
+
+    /// <summary>
+    /// Compiler terminus for <c>sb.Append($"...")</c> interpolated-string calls.
+    /// Copies the handler's accumulated state (including any grown buffer) back to this instance.
+    /// </summary>
+    /// <param name="handler">The handler populated by the compiler during hole evaluation.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append([InterpolatedStringHandlerArgument("")] ref ValueStringBuilderHandler handler)
+    {
+        this = handler._vsb;
+    }
+
+    /// <summary>
+    /// Compiler terminus for <c>sb.AppendLine($"...")</c> interpolated-string calls.
+    /// Copies the handler's accumulated state back to this instance, then appends a
+    /// platform-appropriate newline (<see cref="Environment.NewLine"/>).
+    /// </summary>
+    /// <param name="handler">The handler populated by the compiler during hole evaluation.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendLine([InterpolatedStringHandlerArgument("")] ref ValueStringBuilderHandler handler)
+    {
+        this = handler._vsb;
+        Append(Environment.NewLine.AsSpan());
     }
 
     /// <summary>
@@ -398,6 +423,76 @@ public ref struct ValueStringBuilder
     }
 
     /// <summary>
+    /// Appends the uppercase hexadecimal representation of <paramref name="value"/> using at
+    /// least <paramref name="minWidth"/> digits, zero-padding on the left if the natural width
+    /// is smaller.
+    /// </summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="minWidth">
+    /// The minimum number of hex digits to emit. Must be positive and no greater than 8.
+    /// Use this instead of the full-width overload when the value is semantically variable-width
+    /// (e.g. <c>:X</c> or <c>:X3</c> format specifiers).
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minWidth"/> is less than 1 or greater than 8.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(uint value, int minWidth)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(minWidth, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minWidth, 8);
+        int naturalDigits = value == 0 ? 1 : (BitOperations.Log2(value) / 4) + 1;
+        AppendHexCore((ulong)value, Math.Max(naturalDigits, minWidth));
+    }
+
+    /// <summary>
+    /// Appends <paramref name="prefix"/>, then the uppercase hexadecimal representation of
+    /// <paramref name="value"/> using at least <paramref name="minWidth"/> digits.
+    /// </summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="prefix">Optional text written before the hexadecimal digits.</param>
+    /// <param name="minWidth">The minimum number of hex digits to emit (1–8).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minWidth"/> is less than 1 or greater than 8.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(uint value, ReadOnlySpan<char> prefix, int minWidth)
+    {
+        Append(prefix);
+        AppendHex(value, minWidth);
+    }
+
+    /// <summary>
+    /// Appends the uppercase hexadecimal representation of <paramref name="value"/> using at
+    /// least <paramref name="minWidth"/> digits, zero-padding on the left if the natural width
+    /// is smaller.
+    /// </summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="minWidth">
+    /// The minimum number of hex digits to emit. Must be positive and no greater than 16.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minWidth"/> is less than 1 or greater than 16.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(ulong value, int minWidth)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(minWidth, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minWidth, 16);
+        int naturalDigits = value == 0 ? 1 : (BitOperations.Log2(value) / 4) + 1;
+        AppendHexCore(value, Math.Max(naturalDigits, minWidth));
+    }
+
+    /// <summary>
+    /// Appends <paramref name="prefix"/>, then the uppercase hexadecimal representation of
+    /// <paramref name="value"/> using at least <paramref name="minWidth"/> digits.
+    /// </summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="prefix">Optional text written before the hexadecimal digits.</param>
+    /// <param name="minWidth">The minimum number of hex digits to emit (1–16).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minWidth"/> is less than 1 or greater than 16.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(ulong value, ReadOnlySpan<char> prefix, int minWidth)
+    {
+        Append(prefix);
+        AppendHex(value, minWidth);
+    }
+
+    /// <summary>
     /// Appends the uppercase hexadecimal representation of each byte in <paramref name="bytes"/>
     /// without allocating a temporary string.
     /// </summary>
@@ -461,6 +556,33 @@ public ref struct ValueStringBuilder
         }
 
         AppendHex(bytes, separator);
+    }
+
+    /// <summary>
+    /// Appends <paramref name="value"/> repeated <paramref name="count"/> times.
+    /// </summary>
+    /// <param name="value">The character to repeat.</param>
+    /// <param name="count">The number of repetitions. Zero is a no-op.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is negative.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Append(char value, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        AppendPadding(count, value);
+    }
+
+    /// <summary>
+    /// Appends <paramref name="value"/> repeated <paramref name="count"/> times, followed by
+    /// a platform-appropriate newline (<see cref="Environment.NewLine"/>).
+    /// </summary>
+    /// <param name="value">The character to repeat.</param>
+    /// <param name="count">The number of repetitions. Zero appends only the newline.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is negative.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendLine(char value, int count)
+    {
+        Append(value, count);
+        Append(Environment.NewLine.AsSpan());
     }
 
     /// <summary>
@@ -687,6 +809,179 @@ public ref struct ValueStringBuilder
                 Append(separator);
             Append(item, format, provider);
             first = false;
+        }
+    }
+
+    /// <summary>
+    /// Appends up to <paramref name="maxItems"/> elements from <paramref name="values"/> separated
+    /// by <paramref name="separator"/>. When the sequence contains more elements than
+    /// <paramref name="maxItems"/>, <paramref name="appendOverflow"/> is called with the remaining
+    /// count so the caller can emit a <c>"+N more"</c>-style trailer.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="separator">The character placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="maxItems">The maximum number of elements to emit.</param>
+    /// <param name="appendOverflow">
+    /// Optional delegate invoked with the overflow count when the sequence exceeds
+    /// <paramref name="maxItems"/>. If <see langword="null"/> the excess elements are silently discarded.
+    /// </param>
+    public void AppendJoin<T>(
+        char separator,
+        IEnumerable<T> values,
+        int maxItems,
+        AppendElement<int>? appendOverflow = null
+    )
+        where T : ISpanFormattable
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxItems);
+        int count = 0;
+        int overflow = 0;
+        foreach (T item in values)
+        {
+            if (count < maxItems)
+            {
+                if (count > 0)
+                    Append(separator);
+                Append(item);
+            }
+            else
+            {
+                overflow++;
+            }
+            count++;
+        }
+        if (overflow > 0)
+            appendOverflow?.Invoke(ref this, overflow);
+    }
+
+    /// <summary>
+    /// Appends up to <paramref name="maxItems"/> elements from <paramref name="values"/> separated
+    /// by <paramref name="separator"/>. When the sequence exceeds <paramref name="maxItems"/> elements,
+    /// appends <paramref name="separator"/>, the overflow count, then <paramref name="overflowSuffix"/>.
+    /// For example, with <paramref name="overflowSuffix"/> <c>" more"</c> and three excess items
+    /// the trailer is <c>",+3 more"</c>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="separator">The character placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="maxItems">The maximum number of elements to emit.</param>
+    /// <param name="overflowSuffix">Text appended after the overflow count. An empty span suppresses the suffix.</param>
+    public void AppendJoin<T>(char separator, IEnumerable<T> values, int maxItems, ReadOnlySpan<char> overflowSuffix)
+        where T : ISpanFormattable
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxItems);
+        int count = 0;
+        int overflow = 0;
+        foreach (T item in values)
+        {
+            if (count < maxItems)
+            {
+                if (count > 0)
+                    Append(separator);
+                Append(item);
+            }
+            else
+            {
+                overflow++;
+            }
+            count++;
+        }
+        if (overflow > 0)
+        {
+            Append(separator);
+            Append('+');
+            Append(overflow);
+            if (!overflowSuffix.IsEmpty)
+                Append(overflowSuffix);
+        }
+    }
+
+    /// <summary>
+    /// Appends up to <paramref name="maxItems"/> elements from <paramref name="values"/> separated
+    /// by <paramref name="separator"/>. When the sequence contains more elements than
+    /// <paramref name="maxItems"/>, <paramref name="appendOverflow"/> is called with the remaining
+    /// count so the caller can emit a <c>"+N more"</c>-style trailer.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="separator">The string placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="maxItems">The maximum number of elements to emit.</param>
+    /// <param name="appendOverflow">
+    /// Optional delegate invoked with the overflow count when the sequence exceeds
+    /// <paramref name="maxItems"/>. If <see langword="null"/> the excess elements are silently discarded.
+    /// </param>
+    public void AppendJoin<T>(
+        ReadOnlySpan<char> separator,
+        IEnumerable<T> values,
+        int maxItems,
+        AppendElement<int>? appendOverflow = null
+    )
+        where T : ISpanFormattable
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxItems);
+        int count = 0;
+        int overflow = 0;
+        foreach (T item in values)
+        {
+            if (count < maxItems)
+            {
+                if (count > 0)
+                    Append(separator);
+                Append(item);
+            }
+            else
+            {
+                overflow++;
+            }
+            count++;
+        }
+        if (overflow > 0)
+            appendOverflow?.Invoke(ref this, overflow);
+    }
+
+    /// <summary>
+    /// Appends up to <paramref name="maxItems"/> elements from <paramref name="values"/> separated
+    /// by <paramref name="separator"/>. When the sequence exceeds <paramref name="maxItems"/> elements,
+    /// appends <paramref name="separator"/>, the overflow count, then <paramref name="overflowSuffix"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="separator">The string placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="maxItems">The maximum number of elements to emit.</param>
+    /// <param name="overflowSuffix">Text appended after the overflow count. An empty span suppresses the suffix.</param>
+    public void AppendJoin<T>(
+        ReadOnlySpan<char> separator,
+        IEnumerable<T> values,
+        int maxItems,
+        ReadOnlySpan<char> overflowSuffix
+    )
+        where T : ISpanFormattable
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxItems);
+        int count = 0;
+        int overflow = 0;
+        foreach (T item in values)
+        {
+            if (count < maxItems)
+            {
+                if (count > 0)
+                    Append(separator);
+                Append(item);
+            }
+            else
+            {
+                overflow++;
+            }
+            count++;
+        }
+        if (overflow > 0)
+        {
+            Append(separator);
+            Append('+');
+            Append(overflow);
+            if (!overflowSuffix.IsEmpty)
+                Append(overflowSuffix);
         }
     }
 

@@ -1549,4 +1549,402 @@ public sealed class ValueStringBuilderTests
         foreach (T value in values)
             yield return value;
     }
+
+    // ── Append(char, int) ─────────────────────────────────────────────────────
+
+    [Test]
+    public async Task AppendChar_WithCount_RepeatsCharacter()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.Append(' ', 3);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("   ");
+    }
+
+    [Test]
+    public async Task AppendChar_WithCountZero_IsNoOp()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.Append('X');
+            vsb.Append('Y', 0);
+            vsb.Append('Z');
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("XZ");
+    }
+
+    [Test]
+    public async Task AppendChar_NegativeCount_Throws()
+    {
+        static void Act()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.Append('A', -1);
+        }
+
+        await Assert.That(Act).Throws<ArgumentOutOfRangeException>();
+    }
+
+    [Test]
+    public async Task AppendChar_ExceedsBuffer_GrowsCorrectly()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[4]);
+            vsb.Append('=', 10);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("==========");
+    }
+
+    // ── AppendLine(char, int) ─────────────────────────────────────────────────
+
+    [Test]
+    public async Task AppendLineChar_WithCount_AppendsCharsAndNewline()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.AppendLine('=', 5);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("=====" + Environment.NewLine);
+    }
+
+    [Test]
+    public async Task AppendLineChar_WithCountZero_AppendsOnlyNewline()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendLine('=', 0);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo(Environment.NewLine);
+    }
+
+    // ── Append(ref ValueStringBuilderHandler) — interpolated string ───────────
+
+    [Test]
+    public async Task AppendInterpolated_LiteralOnly_WritesText()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.Append($"hello");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("hello");
+    }
+
+    [Test]
+    public async Task AppendInterpolated_IntHole_NoHeapString()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            int x = 42;
+            vsb.Append($"x={x}");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("x=42");
+    }
+
+    [Test]
+    public async Task AppendInterpolated_FormatSpecifier_Respected()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            uint v = 0xFF;
+            vsb.Append($"0x{v:X2}");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("0xFF");
+    }
+
+    [Test]
+    public async Task AppendLineInterpolated_AddsTrailingNewline()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            int n = 7;
+            vsb.AppendLine($"count={n}");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("count=7" + Environment.NewLine);
+    }
+
+    [Test]
+    public async Task AppendInterpolated_SpanHole_WritesSpan()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            ReadOnlySpan<char> tag = "abc";
+            vsb.Append($"[{tag}]");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[abc]");
+    }
+
+    [Test]
+    public async Task AppendInterpolated_StringHole_Null_WritesNothing()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            string? s = null;
+            vsb.Append($"a{s}b");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("ab");
+    }
+
+    // ── AppendJoin with maxItems ──────────────────────────────────────────────
+
+    [Test]
+    public async Task AppendJoin_MaxItems_TruncatesAtLimit()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendJoin(',', Yield(1, 2, 3, 4, 5), maxItems: 3);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("1,2,3");
+    }
+
+    [Test]
+    public async Task AppendJoin_MaxItems_FewerThanMax_NoOverflow()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendJoin(',', Yield(1, 2), maxItems: 5);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("1,2");
+    }
+
+    [Test]
+    public async Task AppendJoin_MaxItems_DelegateOverflow_CalledWithCount()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendJoin(
+                ',',
+                Yield(1, 2, 3, 4, 5),
+                maxItems: 3,
+                appendOverflow: static (ref ValueStringBuilder sb, int n) =>
+                {
+                    sb.Append(',');
+                    sb.Append('+');
+                    sb.Append(n);
+                    sb.Append(" more");
+                }
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("1,2,3,+2 more");
+    }
+
+    [Test]
+    public async Task AppendJoin_MaxItems_SuffixVariant_FormatsOverflow()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendJoin(',', Yield(10, 20, 30, 40, 50), maxItems: 3, overflowSuffix: " more".AsSpan());
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("10,20,30,+2 more");
+    }
+
+    [Test]
+    public async Task AppendJoin_MaxItems_SuffixVariant_EmptySuffix_JustCount()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendJoin(',', Yield(1, 2, 3, 4), maxItems: 2, overflowSuffix: ReadOnlySpan<char>.Empty);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("1,2,+2");
+    }
+
+    [Test]
+    public async Task AppendJoin_MaxItems_SpanSeparator_DelegateOverflow()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendJoin(
+                ", ".AsSpan(),
+                Yield(1, 2, 3, 4),
+                maxItems: 2,
+                appendOverflow: static (ref ValueStringBuilder sb, int n) =>
+                {
+                    sb.Append(" [+");
+                    sb.Append(n);
+                    sb.Append(']');
+                }
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("1, 2 [+2]");
+    }
+
+    [Test]
+    public async Task AppendJoin_MaxItems_Zero_Throws()
+    {
+        static void Act()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendJoin(',', Yield(1, 2, 3), maxItems: 0);
+        }
+
+        await Assert.That(Act).Throws<ArgumentOutOfRangeException>();
+    }
+
+    // ── AppendHex with minWidth ───────────────────────────────────────────────
+
+    [Test]
+    public async Task AppendHex_UInt_MinWidthPads_WhenNaturalWidthSmaller()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendHex(0x1u, 4);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("0001");
+    }
+
+    [Test]
+    public async Task AppendHex_UInt_MinWidthNoChange_WhenNaturalWidthLarger()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendHex(0x1234u, 2);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("1234");
+    }
+
+    [Test]
+    public async Task AppendHex_UInt_MinWidthOne_NaturalOutput()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendHex(0xABu, 1);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("AB");
+    }
+
+    [Test]
+    public async Task AppendHex_UInt_Zero_MinWidthPads()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendHex(0u, 3);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("000");
+    }
+
+    [Test]
+    public async Task AppendHex_UInt_WithPrefix_MinWidth()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendHex(0x1u, "0x".AsSpan(), 4);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("0x0001");
+    }
+
+    [Test]
+    public async Task AppendHex_ULong_MinWidthPads()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.AppendHex(0xABCDul, 8);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("0000ABCD");
+    }
+
+    [Test]
+    public async Task AppendHex_ULong_WithPrefix_MinWidth()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.AppendHex(0xAul, "0x".AsSpan(), 3);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("0x00A");
+    }
+
+    [Test]
+    public async Task AppendHex_UInt_MinWidthZero_Throws()
+    {
+        static void Act()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendHex(0x1u, 0);
+        }
+
+        await Assert.That(Act).Throws<ArgumentOutOfRangeException>();
+    }
+
+    [Test]
+    public async Task AppendHex_UInt_MinWidthExceedsMax_Throws()
+    {
+        static void Act()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendHex(0x1u, 9);
+        }
+
+        await Assert.That(Act).Throws<ArgumentOutOfRangeException>();
+    }
 }

@@ -6,6 +6,17 @@ This project uses [MinVer](https://github.com/adamralph/minver) for semantic ver
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-04-12
+
+### Added
+
+- **`ValueStringBuilderHandler`** — `[InterpolatedStringHandler]` ref struct that enables `sb.Append($"...")` and `sb.AppendLine($"...")` to write directly into the builder without allocating a temporary string. Each literal segment and formatted hole is appended immediately during handler construction via a captured `ref` to the builder.
+- **`ValueStringBuilder.Append(ref ValueStringBuilderHandler)`** and **`ValueStringBuilder.AppendLine(ref ValueStringBuilderHandler)`** — compiler terminus overloads that accept the handler; the `AppendLine` variant appends the trailing newline after all hole writes.
+- **`ValueStringBuilder.Append(char, int)`** — appends a character repeated `count` times. Eliminates manual indentation loops and any `new string(c, n)` heap allocations at call sites.
+- **`ValueStringBuilder.AppendLine(char, int)`** — companion to `Append(char, int)` that also appends a platform newline; collapses horizontal-rule separator patterns from a two-call `Append` + `AppendLine()` sequence to a single call.
+- **`ValueStringBuilder.AppendJoin<T>(char, IEnumerable<T>, int, AppendElement<int>?)`**, **`AppendJoin<T>(char, IEnumerable<T>, int, ReadOnlySpan<char>)`**, and matching **`ReadOnlySpan<char>` separator** overloads — max-count join variants that emit up to `maxItems` elements and then either invoke a caller delegate with the overflow count or append `separator + "+" + count + overflowSuffix`. Removes the need for manual `show N then +M more` loops.
+- **`ValueStringBuilder.AppendHex(uint, int)`**, **`AppendHex(uint, ReadOnlySpan<char>, int)`**, **`AppendHex(ulong, int)`**, **`AppendHex(ulong, ReadOnlySpan<char>, int)`** — minimum-width hex overloads that zero-pad to `minWidth` digits when the natural digit count is smaller. Eliminates the remaining two-call `Append("0x"); Append(value, "X"/"X3")` patterns at sites needing variable-width output.
+
 ## [0.7.0] - 2026-04-11
 
 ### Added
