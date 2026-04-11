@@ -134,6 +134,18 @@ public sealed class ValueTokenizerTests
         await Assert.That(Run()).IsFalse();
     }
 
+    [Test]
+    public async Task TryReadNested_NoOpenDelimiter_ReturnsFalse()
+    {
+        static bool Run()
+        {
+            var t = new ValueTokenizer("no delimiters here".AsSpan());
+            return t.TryReadNested(out _);
+        }
+
+        await Assert.That(Run()).IsFalse();
+    }
+
     // ── Position advances correctly ───────────────────────────────────────────
 
     [Test]
@@ -204,5 +216,20 @@ public sealed class ValueTokenizerTests
         }
 
         await Assert.That(Run()).IsTrue();
+    }
+
+    // ── TryReadNext: open found but close delimiter is absent ────────────────
+
+    [Test]
+    public async Task TryReadNext_OpenWithoutClose_ReturnsFalse()
+    {
+        static bool Run()
+        {
+            // Has '{' but no matching '}'
+            var t = new ValueTokenizer("{no close here".AsSpan());
+            return t.TryReadNext(out _);
+        }
+
+        await Assert.That(Run()).IsFalse();
     }
 }

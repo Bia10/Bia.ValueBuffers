@@ -489,3 +489,6 @@ BenchmarkDotNet.Artifacts/
 
 # Benchmark results (committed selectively by the author, not auto-generated)
 # benchmarks/ is NOT ignored — results are committed intentionally
+
+# Repo internal docs
+doc

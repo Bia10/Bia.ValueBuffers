@@ -227,4 +227,287 @@ public sealed class ValueByteBufferTests
 
         await Assert.That(Run()).IsEquivalentTo(new byte[] { 0xAA, 0xBB, 0xCC, 0xDD });
     }
+
+    // ── Capacity property ───────────────────────────────────────────────────
+
+    [Test]
+    public async Task Capacity_ReflectsBackingBufferSize()
+    {
+        static int Run()
+        {
+            var buf = new ValueByteBuffer(new byte[32]);
+            return buf.Capacity;
+        }
+
+        await Assert.That(Run()).IsEqualTo(32);
+    }
+
+    // ── Write(byte) grow path ───────────────────────────────────────────────
+
+    [Test]
+    public async Task WriteByte_ForcesGrow_AllBytesPreserved()
+    {
+        static byte[] Run()
+        {
+            // 2-byte initial buffer; writing 3 bytes forces Grow
+            var buf = new ValueByteBuffer(new byte[2]);
+            buf.Write((byte)0x01);
+            buf.Write((byte)0x02);
+            buf.Write((byte)0x03); // triggers Grow
+            return buf.ToArray();
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(new byte[] { 0x01, 0x02, 0x03 });
+    }
+
+    // ── Write(ReadOnlySpan<byte>) empty span is no-op ──────────────────────
+
+    [Test]
+    public async Task WriteSpan_EmptySpan_IsNoOp()
+    {
+        static int Run()
+        {
+            var buf = new ValueByteBuffer(new byte[8]);
+            buf.Write(ReadOnlySpan<byte>.Empty);
+            return buf.Length;
+        }
+
+        await Assert.That(Run()).IsEqualTo(0);
+    }
+
+    // ── WriteUInt16LittleEndian ─────────────────────────────────────────────
+
+    [Test]
+    public async Task WriteUInt16LittleEndian_VerifiedViaBinaryPrimitives()
+    {
+        static ushort Run()
+        {
+            var buf = new ValueByteBuffer(new byte[16]);
+            buf.WriteUInt16LittleEndian(0xABCD);
+            return BinaryPrimitives.ReadUInt16LittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo((ushort)0xABCD);
+    }
+
+    // ── WriteInt16LittleEndian ─────────────────────────────────────────────
+
+    [Test]
+    public async Task WriteInt16LittleEndian_VerifiedViaBinaryPrimitives()
+    {
+        static short Run()
+        {
+            var buf = new ValueByteBuffer(new byte[16]);
+            buf.WriteInt16LittleEndian(-1000);
+            return BinaryPrimitives.ReadInt16LittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo((short)-1000);
+    }
+
+    // ── WriteInt64LittleEndian ─────────────────────────────────────────────
+
+    [Test]
+    public async Task WriteInt64LittleEndian_VerifiedViaBinaryPrimitives()
+    {
+        static long Run()
+        {
+            var buf = new ValueByteBuffer(new byte[16]);
+            buf.WriteInt64LittleEndian(long.MinValue);
+            return BinaryPrimitives.ReadInt64LittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo(long.MinValue);
+    }
+
+    // ── WriteSingleLittleEndian ────────────────────────────────────────────
+
+    [Test]
+    public async Task WriteSingleLittleEndian_VerifiedViaBinaryPrimitives()
+    {
+        static float Run()
+        {
+            var buf = new ValueByteBuffer(new byte[16]);
+            buf.WriteSingleLittleEndian(3.14f);
+            return BinaryPrimitives.ReadSingleLittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo(3.14f);
+    }
+
+    // ── WriteDoubleLittleEndian ────────────────────────────────────────────
+
+    [Test]
+    public async Task WriteDoubleLittleEndian_VerifiedViaBinaryPrimitives()
+    {
+        static double Run()
+        {
+            var buf = new ValueByteBuffer(new byte[16]);
+            buf.WriteDoubleLittleEndian(2.718281828);
+            return BinaryPrimitives.ReadDoubleLittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo(2.718281828);
+    }
+
+    // ── Grow path for primitive write methods ──────────────────────────────
+
+    [Test]
+    public async Task WriteUInt32LittleEndian_ForcesGrow_ValuePreserved()
+    {
+        static uint Run()
+        {
+            // 2-byte buffer forces Grow when writing 4 bytes
+            var buf = new ValueByteBuffer(new byte[2]);
+            buf.WriteUInt32LittleEndian(0xDEADBEEF);
+            return BinaryPrimitives.ReadUInt32LittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo(0xDEADBEEFu);
+    }
+
+    [Test]
+    public async Task WriteInt32LittleEndian_ForcesGrow_ValuePreserved()
+    {
+        static int Run()
+        {
+            var buf = new ValueByteBuffer(new byte[2]);
+            buf.WriteInt32LittleEndian(int.MinValue);
+            return BinaryPrimitives.ReadInt32LittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo(int.MinValue);
+    }
+
+    [Test]
+    public async Task WriteUInt64LittleEndian_ForcesGrow_ValuePreserved()
+    {
+        static ulong Run()
+        {
+            var buf = new ValueByteBuffer(new byte[2]);
+            buf.WriteUInt64LittleEndian(ulong.MaxValue);
+            return BinaryPrimitives.ReadUInt64LittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo(ulong.MaxValue);
+    }
+
+    [Test]
+    public async Task WriteUnmanaged_ForcesGrow_ValuePreserved()
+    {
+        static int Run()
+        {
+            var buf = new ValueByteBuffer(new byte[2]);
+            int val = 0x11223344;
+            buf.WriteUnmanaged(in val);
+            return BinaryPrimitives.ReadInt32LittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo(0x11223344);
+    }
+
+    // ── GetWritableSpan grow path (without prior EnsureCapacity) ──────────
+
+    [Test]
+    public async Task GetWritableSpan_ForcesGrow_WritesCorrectly()
+    {
+        static byte[] Run()
+        {
+            // 2-byte buffer, request 8-byte span → forces Grow inside GetWritableSpan
+            var buf = new ValueByteBuffer(new byte[2]);
+            Span<byte> span = buf.GetWritableSpan(8);
+            for (int i = 0; i < 8; i++)
+                span[i] = (byte)(i + 1);
+            buf.AdvanceLength(8);
+            return buf.ToArray();
+        }
+
+        await Assert.That(Run()).IsEquivalentTo(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 });
+    }
+
+    // ── Grow → Grow (second pool-return path) ─────────────────────────────
+
+    [Test]
+    public async Task Grow_CalledTwice_SecondCallReturnsOldPoolArray()
+    {
+        static byte[] Run()
+        {
+            // 1-byte buffer: first write of 128 bytes promotes to pool,
+            // second write of 512 bytes promotes again, returning the first rented array.
+            var buf = new ValueByteBuffer(new byte[1]);
+            buf.Write(new byte[128]);
+            buf.Write(new byte[512]);
+            return buf.ToArray();
+        }
+
+        // 640 bytes total must all survive the double grow
+        await Assert.That(Run().Length).IsEqualTo(640);
+    }
+
+    // ── Grow paths for UInt16 / Int16 / Int64 / Single / Double ─────────────
+
+    [Test]
+    public async Task WriteUInt16LittleEndian_ForcesGrow_ValuePreserved()
+    {
+        static ushort Run()
+        {
+            var buf = new ValueByteBuffer(new byte[1]);
+            buf.WriteUInt16LittleEndian(0x1234);
+            return BinaryPrimitives.ReadUInt16LittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo((ushort)0x1234);
+    }
+
+    [Test]
+    public async Task WriteInt16LittleEndian_ForcesGrow_ValuePreserved()
+    {
+        static short Run()
+        {
+            var buf = new ValueByteBuffer(new byte[1]);
+            buf.WriteInt16LittleEndian(short.MinValue);
+            return BinaryPrimitives.ReadInt16LittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo(short.MinValue);
+    }
+
+    [Test]
+    public async Task WriteInt64LittleEndian_ForcesGrow_ValuePreserved()
+    {
+        static long Run()
+        {
+            var buf = new ValueByteBuffer(new byte[1]);
+            buf.WriteInt64LittleEndian(long.MinValue);
+            return BinaryPrimitives.ReadInt64LittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo(long.MinValue);
+    }
+
+    [Test]
+    public async Task WriteSingleLittleEndian_ForcesGrow_ValuePreserved()
+    {
+        static float Run()
+        {
+            var buf = new ValueByteBuffer(new byte[1]);
+            buf.WriteSingleLittleEndian(float.MaxValue);
+            return BinaryPrimitives.ReadSingleLittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo(float.MaxValue);
+    }
+
+    [Test]
+    public async Task WriteDoubleLittleEndian_ForcesGrow_ValuePreserved()
+    {
+        static double Run()
+        {
+            var buf = new ValueByteBuffer(new byte[1]);
+            buf.WriteDoubleLittleEndian(double.MaxValue);
+            return BinaryPrimitives.ReadDoubleLittleEndian(buf.WrittenSpan);
+        }
+
+        await Assert.That(Run()).IsEqualTo(double.MaxValue);
+    }
 }

@@ -699,4 +699,79 @@ public sealed class ValueStringBuilderTests
         await Assert.That(BuildChar()).IsEqualTo(string.Empty);
         await Assert.That(BuildSpan()).IsEqualTo(string.Empty);
     }
+
+    // ── AppendSpanFormattableSlow — slow paths for typed Append overloads ──
+    // Strategy: use a format string requiring >MaxChars output so TryFormat fails
+    // even after Grow(MaxChars) has inflated the buffer (Grow ensures only MaxChars
+    // headroom, not an arbitrary large format width).
+
+    [Test]
+    public async Task AppendLong_SlowPath_ForcesGrow()
+    {
+        // long MaxChars=20 → Grow→pool gives 32 chars; "D50" needs 50 → TryFormat fails
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[1]);
+            vsb.Append(1L, "D50");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo(1L.ToString("D50"));
+    }
+
+    [Test]
+    public async Task AppendULong_SlowPath_ForcesGrow()
+    {
+        // ulong MaxChars=20 → pool gives 32 chars; "D50" needs 50 → TryFormat fails
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[1]);
+            vsb.Append(1UL, "D50");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo(1UL.ToString("D50"));
+    }
+
+    [Test]
+    public async Task AppendFloat_SlowPath_ForcesGrow()
+    {
+        // float MaxChars=16 → pool gives 16 chars; "F20" needs 23 chars → TryFormat fails
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[1]);
+            vsb.Append(1.0f, "F20");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo(1.0f.ToString("F20"));
+    }
+
+    [Test]
+    public async Task AppendDouble_SlowPath_ForcesGrow()
+    {
+        // double MaxChars=32 → pool gives 32 chars; "F50" needs 53 chars → TryFormat fails
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[1]);
+            vsb.Append(1.0, "F50");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo(1.0.ToString("F50"));
+    }
+
+    [Test]
+    public async Task AppendDecimal_SlowPath_ForcesGrow()
+    {
+        // decimal MaxChars=32 → pool gives 32 chars; "F50" needs 53 chars → TryFormat fails
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[1]);
+            vsb.Append(1m, "F50");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo(1m.ToString("F50"));
+    }
 }
