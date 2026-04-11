@@ -318,17 +318,31 @@ public ref struct ValueStringBuilder
     /// </summary>
     /// <param name="value">The byte to format as two hex digits.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendHex(byte value)
-    {
-        const int Chars = 2;
-        if (Length + Chars > _chars.Length)
-            Grow(Chars);
-        // "0123456789ABCDEF"u8 is a compile-time constant span — zero allocation.
-        ReadOnlySpan<byte> table = "0123456789ABCDEF"u8;
-        _chars[Length] = (char)table[value >> 4];
-        _chars[Length + 1] = (char)table[value & 0xF];
-        Length += Chars;
-    }
+    public void AppendHex(byte value) => AppendHexCore(value, 2);
+
+    /// <summary>
+    /// Appends the four-digit uppercase hexadecimal representation of <paramref name="value"/>
+    /// without allocating a temporary string.
+    /// </summary>
+    /// <param name="value">The value to format as four hex digits.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(ushort value) => AppendHexCore(value, 4);
+
+    /// <summary>
+    /// Appends the eight-digit uppercase hexadecimal representation of <paramref name="value"/>
+    /// without allocating a temporary string.
+    /// </summary>
+    /// <param name="value">The value to format as eight hex digits.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(uint value) => AppendHexCore(value, 8);
+
+    /// <summary>
+    /// Appends the sixteen-digit uppercase hexadecimal representation of <paramref name="value"/>
+    /// without allocating a temporary string.
+    /// </summary>
+    /// <param name="value">The value to format as sixteen hex digits.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AppendHex(ulong value) => AppendHexCore(value, 16);
 
     /// <summary>
     /// Appends a platform-appropriate newline (<see cref="Environment.NewLine"/>).
@@ -439,6 +453,147 @@ public ref struct ValueStringBuilder
 
     /// <summary>
     /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
+    /// formatting each element directly into the builder.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="separator">The string placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="format">An optional format string applied to each element.</param>
+    /// <param name="provider">An optional culture-specific format provider.</param>
+    public void AppendJoin<T>(
+        ReadOnlySpan<char> separator,
+        ReadOnlySpan<T> values,
+        ReadOnlySpan<char> format = default,
+        IFormatProvider? provider = null
+    )
+        where T : ISpanFormattable
+    {
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (i > 0)
+                Append(separator);
+            Append(values[i], format, provider);
+        }
+    }
+
+    /// <summary>
+    /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
+    /// formatting each element via the caller-supplied <paramref name="formatter"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <typeparam name="TFormatter">The formatter type.</typeparam>
+    /// <param name="separator">The string placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="formatter">Formatter that appends one element to this builder.</param>
+    public void AppendJoin<T, TFormatter>(ReadOnlySpan<char> separator, ReadOnlySpan<T> values, TFormatter formatter)
+        where TFormatter : struct, IValueStringBuilderFormatter<T>
+    {
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (i > 0)
+                Append(separator);
+            formatter.Append(ref this, values[i]);
+        }
+    }
+
+    /// <summary>
+    /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
+    /// formatting each element via the caller-supplied <paramref name="formatter"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <typeparam name="TFormatter">The formatter type.</typeparam>
+    /// <param name="separator">A single character placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="formatter">Formatter that appends one element to this builder.</param>
+    public void AppendJoin<T, TFormatter>(char separator, ReadOnlySpan<T> values, TFormatter formatter)
+        where TFormatter : struct, IValueStringBuilderFormatter<T>
+    {
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (i > 0)
+                Append(separator);
+            formatter.Append(ref this, values[i]);
+        }
+    }
+
+    /// <summary>
+    /// Appends <paramref name="prefix"/>, then a separator-delimited list of <paramref name="values"/>,
+    /// then <paramref name="suffix"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <typeparam name="TFormatter">The formatter type.</typeparam>
+    /// <param name="prefix">The text written before the joined values.</param>
+    /// <param name="separator">The text placed between consecutive elements.</param>
+    /// <param name="suffix">The text written after the joined values.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="formatter">Formatter that appends one element to this builder.</param>
+    public void AppendEnclosedJoin<T, TFormatter>(
+        ReadOnlySpan<char> prefix,
+        ReadOnlySpan<char> separator,
+        ReadOnlySpan<char> suffix,
+        ReadOnlySpan<T> values,
+        TFormatter formatter
+    )
+        where TFormatter : struct, IValueStringBuilderFormatter<T>
+    {
+        Append(prefix);
+        AppendJoin(separator, values, formatter);
+        Append(suffix);
+    }
+
+    /// <summary>
+    /// Appends <paramref name="prefix"/>, then a separator-delimited list of <paramref name="values"/>,
+    /// then <paramref name="suffix"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <typeparam name="TFormatter">The formatter type.</typeparam>
+    /// <param name="prefix">The text written before the joined values.</param>
+    /// <param name="separator">The text placed between consecutive elements.</param>
+    /// <param name="suffix">The text written after the joined values.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="formatter">Formatter that appends one element to this builder.</param>
+    public void AppendEnclosedJoin<T, TFormatter>(
+        ReadOnlySpan<char> prefix,
+        ReadOnlySpan<char> separator,
+        ReadOnlySpan<char> suffix,
+        IEnumerable<T> values,
+        TFormatter formatter
+    )
+        where TFormatter : struct, IValueStringBuilderFormatter<T>
+    {
+        Append(prefix);
+        AppendJoin(separator, values, formatter);
+        Append(suffix);
+    }
+
+    /// <summary>
+    /// Appends <paramref name="prefix"/>, then a separator-delimited list of <paramref name="values"/>,
+    /// then <paramref name="suffix"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="prefix">The text written before the joined values.</param>
+    /// <param name="separator">The text placed between consecutive elements.</param>
+    /// <param name="suffix">The text written after the joined values.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="format">An optional format string applied to each element.</param>
+    /// <param name="provider">An optional culture-specific format provider.</param>
+    public void AppendEnclosedJoin<T>(
+        ReadOnlySpan<char> prefix,
+        ReadOnlySpan<char> separator,
+        ReadOnlySpan<char> suffix,
+        ReadOnlySpan<T> values,
+        ReadOnlySpan<char> format = default,
+        IFormatProvider? provider = null
+    )
+        where T : ISpanFormattable
+    {
+        Append(prefix);
+        AppendJoin(separator, values, format, provider);
+        Append(suffix);
+    }
+
+    /// <summary>
+    /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
     /// formatting each element via the caller-supplied <paramref name="append"/> delegate.
     /// </summary>
     /// <typeparam name="T">The element type.</typeparam>
@@ -459,6 +614,28 @@ public ref struct ValueStringBuilder
 
     /// <summary>
     /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
+    /// formatting each element via the caller-supplied <paramref name="formatter"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <typeparam name="TFormatter">The formatter type.</typeparam>
+    /// <param name="separator">The string placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="formatter">Formatter that appends one element to this builder.</param>
+    public void AppendJoin<T, TFormatter>(ReadOnlySpan<char> separator, IEnumerable<T> values, TFormatter formatter)
+        where TFormatter : struct, IValueStringBuilderFormatter<T>
+    {
+        bool first = true;
+        foreach (T item in values)
+        {
+            if (!first)
+                Append(separator);
+            formatter.Append(ref this, item);
+            first = false;
+        }
+    }
+
+    /// <summary>
+    /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
     /// formatting each element via the caller-supplied <paramref name="append"/> delegate.
     /// </summary>
     /// <typeparam name="T">The element type.</typeparam>
@@ -473,6 +650,28 @@ public ref struct ValueStringBuilder
             if (!first)
                 Append(separator);
             append(ref this, item);
+            first = false;
+        }
+    }
+
+    /// <summary>
+    /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
+    /// formatting each element via the caller-supplied <paramref name="formatter"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <typeparam name="TFormatter">The formatter type.</typeparam>
+    /// <param name="separator">A single character placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="formatter">Formatter that appends one element to this builder.</param>
+    public void AppendJoin<T, TFormatter>(char separator, IEnumerable<T> values, TFormatter formatter)
+        where TFormatter : struct, IValueStringBuilderFormatter<T>
+    {
+        bool first = true;
+        foreach (T item in values)
+        {
+            if (!first)
+                Append(separator);
+            formatter.Append(ref this, item);
             first = false;
         }
     }
@@ -584,5 +783,17 @@ public ref struct ValueStringBuilder
         _chars = _arrayFromPool = newArray;
         if (toReturn is not null)
             ArrayPool<char>.Shared.Return(toReturn);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void AppendHexCore(ulong value, int digits)
+    {
+        if (Length + digits > _chars.Length)
+            Grow(digits);
+        ReadOnlySpan<byte> table = "0123456789ABCDEF"u8;
+        int destinationIndex = Length;
+        for (int shift = (digits - 1) * 4; shift >= 0; shift -= 4)
+            _chars[destinationIndex++] = (char)table[(int)((value >> shift) & 0xF)];
+        Length = destinationIndex;
     }
 }

@@ -4,6 +4,16 @@ All notable changes to this project are documented in [GitHub Releases](https://
 
 This project uses [MinVer](https://github.com/adamralph/minver) for semantic versioning based on git tags.
 
+## [0.4.0] - 2026-04-11
+
+### Added
+
+- **`IValueStringBuilderFormatter<T>`** — reusable formatter contract for appending values directly into a `ValueStringBuilder` without delegate allocations or temporary strings.
+- **`ValueStringBuilder.AppendJoin<T>(ReadOnlySpan<char>, ReadOnlySpan<T>, ...) where T : ISpanFormattable`** — span-first sequence formatting for numeric and other `ISpanFormattable` values.
+- **`ValueStringBuilder.AppendJoin<T, TFormatter>(...)`** — formatter-driven join overloads for `ReadOnlySpan<T>` and `IEnumerable<T>` sources with both `char` and `ReadOnlySpan<char>` separators.
+- **`ValueStringBuilder.AppendEnclosedJoin<T>(...)`** and **`AppendEnclosedJoin<T, TFormatter>(...)`** — prefix/join/suffix helpers for bracketed and otherwise enclosed sequence output.
+- **`ValueStringBuilder.AppendHex(ushort)`**, **`AppendHex(uint)`**, and **`AppendHex(ulong)`** — fixed-width uppercase hexadecimal append helpers for packed integral values.
+
 ## [0.3.0] - 2026-04-11
 
 ### Added

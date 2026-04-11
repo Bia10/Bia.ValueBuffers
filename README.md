@@ -132,15 +132,23 @@ ReadOnlySpan<char> view = sb2.WrittenSpan; // zero-alloc view of "hello world"
 _ = view; // pass to Encoding, TextWriter, comparers — no string needed
 sb2.Dispose();
 
-// AppendJoin: join typed elements via a delegate — no intermediate string[] alloc
+// AppendEnclosedJoin: format span-backed numeric sequences without intermediate strings
 var items = new[] { 10, 20, 30 };
 Span<char> buf3 = stackalloc char[64];
 var sb3 = new ValueStringBuilder(buf3);
-sb3.AppendJoin<int>(',', items, static (ref ValueStringBuilder b, int item) => b.Append(item));
-string joined = sb3.ToString(); // "10,20,30"
+sb3.AppendEnclosedJoin("[".AsSpan(), ", ".AsSpan(), "]".AsSpan(), items, "D2");
+string joined = sb3.ToString(); // "[10, 20, 30]"
+
+// Fixed-width hex helpers remove repeated byte slicing for packed values
+Span<char> buf4 = stackalloc char[16];
+var sb4 = new ValueStringBuilder(buf4);
+sb4.Append("0x");
+sb4.AppendHex(0xDEADBEEFu);
+string hex = sb4.ToString(); // "0xDEADBEEF"
 
 _ = result;
 _ = joined;
+_ = hex;
 ```
 
 ### Example - ValueRingBuffer

@@ -542,7 +542,8 @@ public sealed class ValueStringBuilderTests
         static string Build()
         {
             var vsb = new ValueStringBuilder(new char[32]);
-            vsb.AppendJoin(',', new[] { "a", "b", "c" });
+            IEnumerable<string?> values = Yield("a", "b", "c");
+            vsb.AppendJoin(',', values);
             return vsb.ToString();
         }
 
@@ -555,7 +556,8 @@ public sealed class ValueStringBuilderTests
         static string Build()
         {
             var vsb = new ValueStringBuilder(new char[32]);
-            vsb.AppendJoin(" | ".AsSpan(), new[] { "Foo", "Bar", "Baz" });
+            IEnumerable<string?> values = Yield("Foo", "Bar", "Baz");
+            vsb.AppendJoin(" | ".AsSpan(), values);
             return vsb.ToString();
         }
 
@@ -593,12 +595,45 @@ public sealed class ValueStringBuilderTests
     }
 
     [Test]
+    public async Task AppendJoin_SpanSeparator_SpanFormattableSpan_FormatsEachElement()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            int[] values = [10, 20, 30];
+            vsb.AppendJoin(
+                ", ".AsSpan(),
+                (ReadOnlySpan<int>)values,
+                "X4",
+                System.Globalization.CultureInfo.InvariantCulture
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("000A, 0014, 001E");
+    }
+
+    [Test]
+    public async Task AppendJoin_SpanSeparator_SpanFormattableSpan_EmptySequence_ProducesEmptyString()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendJoin(", ".AsSpan(), ReadOnlySpan<int>.Empty);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo(string.Empty);
+    }
+
+    [Test]
     public async Task AppendJoin_NullElement_TreatedAsEmptyString()
     {
         static string Build()
         {
             var vsb = new ValueStringBuilder(new char[32]);
-            vsb.AppendJoin(',', new string?[] { "a", null, "c" });
+            IEnumerable<string?> values = Yield("a", null, "c");
+            vsb.AppendJoin(',', values);
             return vsb.ToString();
         }
 
@@ -645,6 +680,123 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Run()).IsTrue();
+    }
+
+    [Test]
+    public async Task AppendJoinFormatter_CharSeparator_Span_JoinsUsingCustomFormatter()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            int[] values = [1, 2, 3];
+            vsb.AppendJoin('|', (ReadOnlySpan<int>)values, new OffsetIntFormatter(10));
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("11|12|13");
+    }
+
+    [Test]
+    public async Task AppendJoinFormatter_SpanSeparator_Span_JoinsUsingCustomFormatter()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            uint[] values = [0xAu, 0x10u, 0xFFu];
+            vsb.AppendJoin(", ".AsSpan(), (ReadOnlySpan<uint>)values, new HexUInt32Formatter());
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("0x0000000A, 0x00000010, 0x000000FF");
+    }
+
+    [Test]
+    public async Task AppendJoinFormatter_CharSeparator_IEnumerable_JoinsUsingCustomFormatter()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            IEnumerable<string> values = Yield("a", "b");
+            vsb.AppendJoin(';', values, new WrappedStringFormatter());
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("<a>;<b>");
+    }
+
+    [Test]
+    public async Task AppendJoinFormatter_SpanSeparator_IEnumerable_JoinsUsingStatefulFormatter()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            IEnumerable<int> values = Yield(1, 2, 3);
+            vsb.AppendJoin(" / ".AsSpan(), values, new OffsetIntFormatter(100));
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("101 / 102 / 103");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoin_SpanFormattableSpan_AddsPrefixAndSuffix()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            int[] values = [1, 2, 3];
+            vsb.AppendEnclosedJoin("[".AsSpan(), ", ".AsSpan(), "]".AsSpan(), (ReadOnlySpan<int>)values, "D2");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[01, 02, 03]");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoin_SpanFormattableSpan_EmptySequence_StillWritesEnclosure()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            vsb.AppendEnclosedJoin("[".AsSpan(), ", ".AsSpan(), "]".AsSpan(), ReadOnlySpan<int>.Empty);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[]");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoinFormatter_Span_UsesCustomFormatter()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            uint[] values = [0xABCDu, 0x10u];
+            vsb.AppendEnclosedJoin(
+                "[".AsSpan(),
+                ", ".AsSpan(),
+                "]".AsSpan(),
+                (ReadOnlySpan<uint>)values,
+                new HexUInt32Formatter()
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[0x0000ABCD, 0x00000010]");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoinFormatter_IEnumerable_UsesCustomFormatter()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            IEnumerable<int> values = Yield(1, 2);
+            vsb.AppendEnclosedJoin("(".AsSpan(), " | ".AsSpan(), ")".AsSpan(), values, new OffsetIntFormatter(-1));
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("(0 | 1)");
     }
 
     // ── AppendJoin<T> delegate overloads ─────────────────────────────────────
@@ -916,5 +1068,91 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Build()).IsEqualTo("DE");
+    }
+
+    [Test]
+    public async Task AppendHex_UShort_IsFixedWidth()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[8]);
+            vsb.AppendHex((ushort)0x0A);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("000A");
+    }
+
+    [Test]
+    public async Task AppendHex_UInt_IsFixedWidth()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendHex(0xDEADBEEFu);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("DEADBEEF");
+    }
+
+    [Test]
+    public async Task AppendHex_ULong_IsFixedWidth()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.AppendHex(0x0123456789ABCDEFuL);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("0123456789ABCDEF");
+    }
+
+    [Test]
+    public async Task AppendHex_UInt_ForcesGrow_OutputPreserved()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[2]);
+            vsb.AppendHex(0x12345678u);
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("12345678");
+    }
+
+    readonly struct HexUInt32Formatter : IValueStringBuilderFormatter<uint>
+    {
+        public void Append(ref ValueStringBuilder builder, uint value)
+        {
+            builder.Append("0x");
+            builder.AppendHex(value);
+        }
+    }
+
+    readonly struct OffsetIntFormatter : IValueStringBuilderFormatter<int>
+    {
+        readonly int _offset;
+
+        public OffsetIntFormatter(int offset) => _offset = offset;
+
+        public void Append(ref ValueStringBuilder builder, int value) => builder.Append(value + _offset);
+    }
+
+    readonly struct WrappedStringFormatter : IValueStringBuilderFormatter<string>
+    {
+        public void Append(ref ValueStringBuilder builder, string value)
+        {
+            builder.Append('<');
+            builder.Append(value);
+            builder.Append('>');
+        }
+    }
+
+    static IEnumerable<T> Yield<T>(params T[] values)
+    {
+        foreach (T value in values)
+            yield return value;
     }
 }
