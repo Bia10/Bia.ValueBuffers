@@ -1,4 +1,4 @@
-namespace Bia.ValueBuffers;
+﻿namespace Bia.ValueBuffers;
 
 /// <summary>
 /// Entry-point type for the <c>Bia.ValueBuffers</c> assembly.

@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Bia.ValueBuffers;
@@ -48,6 +48,26 @@ public ref struct ValueRingBuffer<T>
 
     /// <summary>Whether the buffer is at capacity.</summary>
     public readonly bool IsFull => Count == _buffer.Length;
+
+    /// <summary>
+    /// Gets the element at <paramref name="index"/> in FIFO order (0 = oldest).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is negative or &gt;= <see cref="Count"/>.
+    /// </exception>
+    public readonly T this[int index]
+    {
+        get
+        {
+            if ((uint)index >= (uint)Count)
+                throw new ArgumentOutOfRangeException(
+                    nameof(index),
+                    index,
+                    "Index must be non-negative and less than Count."
+                );
+            return _buffer[(_tail + index) % _buffer.Length];
+        }
+    }
 
     /// <summary>
     /// Writes <paramref name="value"/> to the buffer.
@@ -200,6 +220,36 @@ public ref struct ValueRingBuffer<T>
         _buffer.Slice(_tail, firstLen).CopyTo(destination);
         if (firstLen < Count)
             _buffer[..(Count - firstLen)].CopyTo(destination[firstLen..]);
+    }
+
+    /// <summary>
+    /// Copies all buffered elements in FIFO order (oldest first) into
+    /// <paramref name="destination"/> and resets <see cref="Count"/> to zero.
+    /// </summary>
+    /// <param name="destination">
+    /// The destination span. Must be at least <see cref="Count"/> elements long.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="destination"/> has fewer than <see cref="Count"/> elements.
+    /// </exception>
+    public void Drain(Span<T> destination)
+    {
+        CopyTo(destination);
+        _head = 0;
+        _tail = 0;
+        Count = 0;
+    }
+
+    /// <summary>
+    /// Returns a new array containing all buffered elements in FIFO order (oldest first).
+    /// </summary>
+    public readonly T[] ToArray()
+    {
+        if (Count == 0)
+            return [];
+        var result = new T[Count];
+        CopyTo(result);
+        return result;
     }
 
     /// <summary>

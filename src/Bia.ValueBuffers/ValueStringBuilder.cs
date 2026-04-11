@@ -1,4 +1,4 @@
-using System.Buffers;
+﻿using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -42,6 +42,13 @@ public ref struct ValueStringBuilder
 
     /// <summary>Number of characters currently written.</summary>
     public int Length { readonly get; private set; }
+
+    /// <summary>
+    /// Returns the written characters as a <see cref="ReadOnlySpan{T}"/> without allocating a string.
+    /// Use this to pass directly to APIs accepting <see cref="ReadOnlySpan{T}"/>
+    /// (e.g. <c>Encoding.GetBytes</c>, <c>TextWriter.Write</c>).
+    /// </summary>
+    public readonly ReadOnlySpan<char> WrittenSpan => _chars[..Length];
 
     /// <summary>Total capacity of the current backing buffer.</summary>
     public readonly int Capacity => _chars.Length;
@@ -408,6 +415,46 @@ public ref struct ValueStringBuilder
                 Append(separator);
             if (values[i] is { } s)
                 Append(s);
+        }
+    }
+
+    /// <summary>
+    /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
+    /// formatting each element via the caller-supplied <paramref name="append"/> delegate.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="separator">The string placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="append">Delegate that appends one element to this builder.</param>
+    public void AppendJoin<T>(ReadOnlySpan<char> separator, IEnumerable<T> values, AppendElement<T> append)
+    {
+        bool first = true;
+        foreach (T item in values)
+        {
+            if (!first)
+                Append(separator);
+            append(ref this, item);
+            first = false;
+        }
+    }
+
+    /// <summary>
+    /// Appends each element from <paramref name="values"/> separated by <paramref name="separator"/>,
+    /// formatting each element via the caller-supplied <paramref name="append"/> delegate.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="separator">A single character placed between consecutive elements.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="append">Delegate that appends one element to this builder.</param>
+    public void AppendJoin<T>(char separator, IEnumerable<T> values, AppendElement<T> append)
+    {
+        bool first = true;
+        foreach (T item in values)
+        {
+            if (!first)
+                Append(separator);
+            append(ref this, item);
+            first = false;
         }
     }
 
