@@ -17,10 +17,13 @@ This project uses [MinVer](https://github.com/adamralph/minver) for semantic ver
 ### Changed
 
 - **`ValueStringBuilder.Append(scoped ReadOnlySpan<char>)`** and **`ValueStringBuilder.AppendLine(scoped ReadOnlySpan<char>)`** now express their non-escaping copy semantics directly in the public signature, enabling the tested `ref ValueStringBuilder` + `scoped ReadOnlySpan<char>` helper pattern to compile without changing runtime behavior.
+- **`ValueByteBuffer.EnsureCapacity(int)`** now guarantees the requested total capacity even when the buffer already contains data, matching its public contract instead of under-allocating from partially filled buffers.
+- **`ValueByteBuffer.GetWritableSpan(int)`** and **`ValueByteBuffer.AdvanceLength(int)`** now reject negative counts and invalid length advances so callers cannot silently corrupt the buffer's public invariants.
 
 ### Documentation
 
 - README examples, the generated public API snapshot, and the ref-safety planning notes were refreshed for the 0.9.0 surface and terminology.
+- `ValueStringBuilderHandler` remarks now clarify that copy-back occurs only on successful terminus completion and that callers should discard the original builder if an exception escapes after a handler-induced grow.
 
 ## [0.8.0] - 2026-04-12
 

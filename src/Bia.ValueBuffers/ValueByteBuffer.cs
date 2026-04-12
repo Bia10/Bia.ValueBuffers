@@ -292,11 +292,13 @@ public ref struct ValueByteBuffer
     /// Ensures the buffer can hold at least <paramref name="capacity"/> bytes total.
     /// </summary>
     /// <param name="capacity">The minimum required total capacity in bytes.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is negative.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void EnsureCapacity(int capacity)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(capacity);
         if (capacity > _bytes.Length)
-            Grow(capacity - _bytes.Length);
+            Grow(capacity - Length);
     }
 
     /// <summary>
@@ -304,17 +306,25 @@ public ref struct ValueByteBuffer
     /// Does NOT advance <see cref="Length"/>; call <see cref="AdvanceLength"/> after writing.
     /// </summary>
     /// <param name="count">The number of bytes to reserve.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is negative.</exception>
     public Span<byte> GetWritableSpan(int count)
     {
-        if (Length + count > _bytes.Length)
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (count > _bytes.Length - Length)
             Grow(count);
         return _bytes[Length..(Length + count)];
     }
 
     /// <summary>Advances <see cref="Length"/> by <paramref name="count"/> bytes.</summary>
     /// <param name="count">The number of bytes that were written to the span returned by <see cref="GetWritableSpan"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is negative or would advance beyond <see cref="Capacity"/>.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AdvanceLength(int count) => Length += count;
+    public void AdvanceLength(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, _bytes.Length - Length);
+        Length += count;
+    }
 
     /// <summary>Returns a new array containing the bytes written so far.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

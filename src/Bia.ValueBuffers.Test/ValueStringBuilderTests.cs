@@ -1944,6 +1944,28 @@ public sealed class ValueStringBuilderTests
     }
 
     [Test]
+    public async Task AppendInterpolated_ThrowingHole_DoesNotCopyBackPartialState()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.Append("seed");
+
+            try
+            {
+                vsb.Append($"prefix {ThrowingValue()}");
+            }
+            catch (InvalidOperationException) { }
+
+            return vsb.ToString();
+        }
+
+        static int ThrowingValue() => throw new InvalidOperationException("boom");
+
+        await Assert.That(Build()).IsEqualTo("seed");
+    }
+
+    [Test]
     public async Task AppendInterpolated_StringAlignment_RightAligns()
     {
         static string Build()
@@ -2052,6 +2074,20 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Build()).IsEqualTo("[    xy]");
+    }
+
+    [Test]
+    public async Task AppendInterpolated_AlignmentIntMinValue_ThrowsArgumentOutOfRangeException()
+    {
+        static void Act()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            string text = "id";
+            int alignment = int.MinValue;
+            vsb.Append($"[{text, alignment}]");
+        }
+
+        await Assert.That(Act).ThrowsExactly<ArgumentOutOfRangeException>();
     }
 
     // ── AppendJoin with maxItems ──────────────────────────────────────────────

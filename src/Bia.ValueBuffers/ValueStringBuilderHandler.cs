@@ -18,9 +18,10 @@ namespace Bia.ValueBuffers;
 /// (<see cref="ValueStringBuilder.Append(ref ValueStringBuilderHandler)"/> and
 /// <see cref="ValueStringBuilder.AppendLine(ref ValueStringBuilderHandler)"/>) copy the
 /// mutated state back to the caller's instance via <c>this = handler._vsb</c>.
-/// Both the handler copy and the original share the same backing buffer until a grow;
-/// if a grow occurs inside the handler the old buffer is already returned to the pool
-/// and the new one is propagated back at the terminus.
+/// Both the handler copy and the original initially share the same backing buffer.
+/// That copy-back occurs only if interpolated-string evaluation reaches the terminus
+/// without exception. If an exception escapes after a handler-induced grow, discard the
+/// original builder instance rather than continuing to use it.
 /// </para>
 /// </remarks>
 [InterpolatedStringHandler]

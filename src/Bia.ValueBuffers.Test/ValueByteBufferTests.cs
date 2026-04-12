@@ -258,6 +258,69 @@ public sealed class ValueByteBufferTests
         await Assert.That(Run()).IsEquivalentTo(new byte[] { 0xAA, 0xBB, 0xCC, 0xDD });
     }
 
+    [Test]
+    public async Task EnsureCapacity_PartiallyFilledBuffer_HonorsRequestedTotalCapacity()
+    {
+        static int Run()
+        {
+            var buf = new ValueByteBuffer(new byte[4]);
+            buf.Write((byte)0xAA);
+            buf.EnsureCapacity(20);
+            return buf.Capacity;
+        }
+
+        await Assert.That(Run()).IsGreaterThanOrEqualTo(20);
+    }
+
+    [Test]
+    public async Task EnsureCapacity_Negative_ThrowsArgumentOutOfRangeException()
+    {
+        static void Run()
+        {
+            var buf = new ValueByteBuffer(new byte[4]);
+            buf.EnsureCapacity(-1);
+        }
+
+        await Assert.That(Run).ThrowsExactly<ArgumentOutOfRangeException>();
+    }
+
+    [Test]
+    public async Task GetWritableSpan_NegativeCount_ThrowsArgumentOutOfRangeException()
+    {
+        static void Run()
+        {
+            var buf = new ValueByteBuffer(new byte[4]);
+            _ = buf.GetWritableSpan(-1);
+        }
+
+        await Assert.That(Run).ThrowsExactly<ArgumentOutOfRangeException>();
+    }
+
+    [Test]
+    public async Task AdvanceLength_NegativeCount_ThrowsArgumentOutOfRangeException()
+    {
+        static void Run()
+        {
+            var buf = new ValueByteBuffer(new byte[4]);
+            buf.AdvanceLength(-1);
+        }
+
+        await Assert.That(Run).ThrowsExactly<ArgumentOutOfRangeException>();
+    }
+
+    [Test]
+    public async Task AdvanceLength_BeyondCapacity_ThrowsArgumentOutOfRangeException()
+    {
+        static void Run()
+        {
+            var buf = new ValueByteBuffer(new byte[4]);
+            buf.Write((byte)0xAA);
+            buf.AdvanceLength(4);
+        }
+
+        await Assert.That(Run).ThrowsExactly<ArgumentOutOfRangeException>();
+    }
+
     // ── Capacity property ───────────────────────────────────────────────────
 
     [Test]
