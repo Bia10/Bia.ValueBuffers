@@ -2082,9 +2082,8 @@ public sealed class ValueStringBuilderTests
         static void Act()
         {
             var vsb = new ValueStringBuilder(new char[32]);
-            string text = "id";
-            int alignment = int.MinValue;
-            vsb.Append($"[{text, alignment}]");
+            var handler = new ValueStringBuilderHandler(0, 1, vsb);
+            handler.AppendFormatted("id".AsSpan(), int.MinValue);
         }
 
         await Assert.That(Act).ThrowsExactly<ArgumentOutOfRangeException>();
