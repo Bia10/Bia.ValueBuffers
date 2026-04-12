@@ -57,12 +57,122 @@ public ref struct ValueStringBuilderHandler
     public void AppendFormatted<T>(T value, string? format)
         where T : ISpanFormattable => _vsb.Append(value, format.AsSpan());
 
+    /// <summary>Appends a span-formattable value using interpolation alignment.</summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="alignment">The interpolation width. Negative values left-align; positive values right-align.</param>
+    public void AppendFormatted<T>(T value, int alignment)
+        where T : ISpanFormattable
+    {
+        if (!TryDecodeAlignment(alignment, out int width, out bool leftAlign))
+        {
+            _vsb.Append(value);
+            return;
+        }
+
+        _vsb.AppendPadded(value, width, leftAlign, ' ');
+    }
+
+    /// <summary>Appends a span-formattable value using interpolation alignment and format.</summary>
+    /// <param name="value">The value to format.</param>
+    /// <param name="alignment">The interpolation width. Negative values left-align; positive values right-align.</param>
+    /// <param name="format">The format string, e.g. <c>"X3"</c>, <c>"F2"</c>.</param>
+    public void AppendFormatted<T>(T value, int alignment, string? format)
+        where T : ISpanFormattable
+    {
+        if (!TryDecodeAlignment(alignment, out int width, out bool leftAlign))
+        {
+            _vsb.Append(value, format.AsSpan());
+            return;
+        }
+
+        _vsb.AppendPadded(value, width, leftAlign, ' ', format.AsSpan());
+    }
+
     /// <summary>Appends a span of characters.</summary>
     public void AppendFormatted(ReadOnlySpan<char> value) => _vsb.Append(value);
+
+    /// <summary>Appends a span of characters using interpolation alignment.</summary>
+    /// <param name="value">The text to append.</param>
+    /// <param name="alignment">The interpolation width. Negative values left-align; positive values right-align.</param>
+    public void AppendFormatted(ReadOnlySpan<char> value, int alignment)
+    {
+        if (!TryDecodeAlignment(alignment, out int width, out bool leftAlign))
+        {
+            _vsb.Append(value);
+            return;
+        }
+
+        _vsb.AppendPadded(value, width, leftAlign, ' ');
+    }
 
     /// <summary>Appends a string value, or nothing if <see langword="null"/>.</summary>
     public void AppendFormatted(string? value) => _vsb.Append(value);
 
+    /// <summary>Appends a string value using interpolation alignment.</summary>
+    /// <param name="value">The text to append. A <see langword="null"/> value is treated as empty text.</param>
+    /// <param name="alignment">The interpolation width. Negative values left-align; positive values right-align.</param>
+    public void AppendFormatted(string? value, int alignment)
+    {
+        if (!TryDecodeAlignment(alignment, out int width, out bool leftAlign))
+        {
+            _vsb.Append(value);
+            return;
+        }
+
+        _vsb.AppendPadded(value, width, leftAlign, ' ');
+    }
+
     /// <summary>Appends a single character.</summary>
     public void AppendFormatted(char value) => _vsb.Append(value);
+
+    /// <summary>Appends a single character using interpolation alignment.</summary>
+    /// <param name="value">The character to append.</param>
+    /// <param name="alignment">The interpolation width. Negative values left-align; positive values right-align.</param>
+    public void AppendFormatted(char value, int alignment)
+    {
+        if (!TryDecodeAlignment(alignment, out int width, out bool leftAlign))
+        {
+            _vsb.Append(value);
+            return;
+        }
+
+        int padCount = width - 1;
+        if (padCount <= 0)
+        {
+            _vsb.Append(value);
+            return;
+        }
+
+        if (!leftAlign)
+            _vsb.Append(' ', padCount);
+
+        _vsb.Append(value);
+
+        if (leftAlign)
+            _vsb.Append(' ', padCount);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryDecodeAlignment(int alignment, out int width, out bool leftAlign)
+    {
+        if (alignment == 0)
+        {
+            width = 0;
+            leftAlign = true;
+            return false;
+        }
+
+        leftAlign = alignment < 0;
+        if (!leftAlign)
+        {
+            width = alignment;
+            return true;
+        }
+
+        if (alignment == int.MinValue)
+            throw new ArgumentOutOfRangeException(nameof(alignment));
+
+        width = -alignment;
+        return true;
+    }
 }

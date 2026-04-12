@@ -68,15 +68,7 @@ public ref struct ValueStringBuilder
     /// <summary>Appends a read-only span of characters.</summary>
     /// <param name="value">The span to append. An empty span is a no-op.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Append(ReadOnlySpan<char> value)
-    {
-        if (value.IsEmpty)
-            return;
-        if (Length + value.Length > _chars.Length)
-            Grow(value.Length);
-        value.CopyTo(_chars[Length..]);
-        Length += value.Length;
-    }
+    public void Append(scoped ReadOnlySpan<char> value) => AppendSpanCopy(value);
 
     /// <summary>Appends a string. A <see langword="null"/> value is a no-op.</summary>
     /// <param name="value">The string to append, or <see langword="null"/>.</param>
@@ -610,9 +602,9 @@ public ref struct ValueStringBuilder
     /// </summary>
     /// <param name="value">The span of characters to append.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void AppendLine(ReadOnlySpan<char> value)
+    public void AppendLine(scoped ReadOnlySpan<char> value)
     {
-        Append(value);
+        AppendSpanCopy(value);
         Append(Environment.NewLine.AsSpan());
     }
 
@@ -888,13 +880,7 @@ public ref struct ValueStringBuilder
             count++;
         }
         if (overflow > 0)
-        {
-            Append(separator);
-            Append('+');
-            Append(overflow);
-            if (!overflowSuffix.IsEmpty)
-                Append(overflowSuffix);
-        }
+            AppendOverflowTrailer(separator, overflow, overflowSuffix);
     }
 
     /// <summary>
@@ -976,13 +962,7 @@ public ref struct ValueStringBuilder
             count++;
         }
         if (overflow > 0)
-        {
-            Append(separator);
-            Append('+');
-            Append(overflow);
-            if (!overflowSuffix.IsEmpty)
-                Append(overflowSuffix);
-        }
+            AppendOverflowTrailer(separator, overflow, overflowSuffix);
     }
 
     /// <summary>
@@ -1076,6 +1056,70 @@ public ref struct ValueStringBuilder
     }
 
     /// <summary>
+    /// Appends <paramref name="prefix"/>, then a separator-delimited list of up to
+    /// <paramref name="maxItems"/> formatted <paramref name="values"/>, then
+    /// <paramref name="suffix"/>. When the sequence exceeds <paramref name="maxItems"/>,
+    /// appends <paramref name="separator"/>, the overflow count, then
+    /// <paramref name="overflowSuffix"/> before <paramref name="suffix"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <typeparam name="TFormatter">The formatter type.</typeparam>
+    /// <param name="prefix">The text written before the joined values.</param>
+    /// <param name="separator">The text placed between consecutive elements.</param>
+    /// <param name="suffix">The text written after the joined values.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="formatter">Formatter that appends one element to this builder.</param>
+    /// <param name="maxItems">The maximum number of elements to emit.</param>
+    /// <param name="overflowSuffix">Text appended after the overflow count. An empty span suppresses the suffix.</param>
+    public void AppendEnclosedJoin<T, TFormatter>(
+        ReadOnlySpan<char> prefix,
+        ReadOnlySpan<char> separator,
+        ReadOnlySpan<char> suffix,
+        IEnumerable<T> values,
+        TFormatter formatter,
+        int maxItems,
+        ReadOnlySpan<char> overflowSuffix
+    )
+        where TFormatter : struct, IValueStringBuilderFormatter<T>
+    {
+        Append(prefix);
+        AppendJoinMaxItems(separator, values, formatter, maxItems, overflowSuffix);
+        Append(suffix);
+    }
+
+    /// <summary>
+    /// Appends <paramref name="prefix"/>, then a separator-delimited list of up to
+    /// <paramref name="maxItems"/> formatted <paramref name="values"/>, then
+    /// <paramref name="suffix"/>. When the sequence exceeds <paramref name="maxItems"/>,
+    /// appends <paramref name="separator"/>, the overflow count, then
+    /// <paramref name="overflowSuffix"/> before <paramref name="suffix"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <typeparam name="TFormatter">The formatter type.</typeparam>
+    /// <param name="prefix">The text written before the joined values.</param>
+    /// <param name="separator">The character placed between consecutive elements.</param>
+    /// <param name="suffix">The text written after the joined values.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="formatter">Formatter that appends one element to this builder.</param>
+    /// <param name="maxItems">The maximum number of elements to emit.</param>
+    /// <param name="overflowSuffix">Text appended after the overflow count. An empty span suppresses the suffix.</param>
+    public void AppendEnclosedJoin<T, TFormatter>(
+        ReadOnlySpan<char> prefix,
+        char separator,
+        ReadOnlySpan<char> suffix,
+        IEnumerable<T> values,
+        TFormatter formatter,
+        int maxItems,
+        ReadOnlySpan<char> overflowSuffix
+    )
+        where TFormatter : struct, IValueStringBuilderFormatter<T>
+    {
+        Append(prefix);
+        AppendJoinMaxItems(separator, values, formatter, maxItems, overflowSuffix);
+        Append(suffix);
+    }
+
+    /// <summary>
     /// Appends <paramref name="prefix"/>, then a separator-delimited list of <paramref name="values"/>,
     /// then <paramref name="suffix"/>.
     /// </summary>
@@ -1128,6 +1172,35 @@ public ref struct ValueStringBuilder
     }
 
     /// <summary>
+    /// Appends <paramref name="prefix"/>, then a separator-delimited list of up to
+    /// <paramref name="maxItems"/> formatted <paramref name="values"/>, then
+    /// <paramref name="suffix"/>. When the sequence exceeds <paramref name="maxItems"/>,
+    /// appends <paramref name="separator"/>, the overflow count, then
+    /// <paramref name="overflowSuffix"/> before <paramref name="suffix"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="prefix">The text written before the joined values.</param>
+    /// <param name="separator">The text placed between consecutive elements.</param>
+    /// <param name="suffix">The text written after the joined values.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="maxItems">The maximum number of elements to emit.</param>
+    /// <param name="overflowSuffix">Text appended after the overflow count. An empty span suppresses the suffix.</param>
+    public void AppendEnclosedJoin<T>(
+        ReadOnlySpan<char> prefix,
+        ReadOnlySpan<char> separator,
+        ReadOnlySpan<char> suffix,
+        IEnumerable<T> values,
+        int maxItems,
+        ReadOnlySpan<char> overflowSuffix
+    )
+        where T : ISpanFormattable
+    {
+        Append(prefix);
+        AppendJoin(separator, values, maxItems, overflowSuffix);
+        Append(suffix);
+    }
+
+    /// <summary>
     /// Appends <paramref name="prefix"/>, then a separator-delimited list of <paramref name="values"/>,
     /// then <paramref name="suffix"/>.
     /// </summary>
@@ -1176,6 +1249,35 @@ public ref struct ValueStringBuilder
     {
         Append(prefix);
         AppendJoin(separator, values, format, provider);
+        Append(suffix);
+    }
+
+    /// <summary>
+    /// Appends <paramref name="prefix"/>, then a separator-delimited list of up to
+    /// <paramref name="maxItems"/> formatted <paramref name="values"/>, then
+    /// <paramref name="suffix"/>. When the sequence exceeds <paramref name="maxItems"/>,
+    /// appends <paramref name="separator"/>, the overflow count, then
+    /// <paramref name="overflowSuffix"/> before <paramref name="suffix"/>.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="prefix">The text written before the joined values.</param>
+    /// <param name="separator">The character placed between consecutive elements.</param>
+    /// <param name="suffix">The text written after the joined values.</param>
+    /// <param name="values">The elements to join.</param>
+    /// <param name="maxItems">The maximum number of elements to emit.</param>
+    /// <param name="overflowSuffix">Text appended after the overflow count. An empty span suppresses the suffix.</param>
+    public void AppendEnclosedJoin<T>(
+        ReadOnlySpan<char> prefix,
+        char separator,
+        ReadOnlySpan<char> suffix,
+        IEnumerable<T> values,
+        int maxItems,
+        ReadOnlySpan<char> overflowSuffix
+    )
+        where T : ISpanFormattable
+    {
+        Append(prefix);
+        AppendJoin(separator, values, maxItems, overflowSuffix);
         Append(suffix);
     }
 
@@ -1505,6 +1607,17 @@ public ref struct ValueStringBuilder
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void AppendSpanCopy(scoped ReadOnlySpan<char> value)
+    {
+        if (value.IsEmpty)
+            return;
+        if (Length + value.Length > _chars.Length)
+            Grow(value.Length);
+        value.CopyTo(_chars[Length..]);
+        Length += value.Length;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void AppendPadding(int count, char padChar)
     {
         if (count <= 0)
@@ -1527,6 +1640,90 @@ public ref struct ValueStringBuilder
         _chars[start..Length].CopyTo(_chars[(start + count)..]);
         _chars.Slice(start, count).Fill(padChar);
         Length += count;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void AppendOverflowTrailer(char separator, int overflow, ReadOnlySpan<char> overflowSuffix)
+    {
+        Append(separator);
+        Append('+');
+        Append(overflow);
+        if (!overflowSuffix.IsEmpty)
+            Append(overflowSuffix);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void AppendOverflowTrailer(ReadOnlySpan<char> separator, int overflow, ReadOnlySpan<char> overflowSuffix)
+    {
+        Append(separator);
+        Append('+');
+        Append(overflow);
+        if (!overflowSuffix.IsEmpty)
+            Append(overflowSuffix);
+    }
+
+    private void AppendJoinMaxItems<T, TFormatter>(
+        char separator,
+        IEnumerable<T> values,
+        TFormatter formatter,
+        int maxItems,
+        ReadOnlySpan<char> overflowSuffix
+    )
+        where TFormatter : struct, IValueStringBuilderFormatter<T>
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxItems);
+        int count = 0;
+        int overflow = 0;
+        foreach (T item in values)
+        {
+            if (count < maxItems)
+            {
+                if (count > 0)
+                    Append(separator);
+                formatter.Append(ref this, item);
+            }
+            else
+            {
+                overflow++;
+            }
+
+            count++;
+        }
+
+        if (overflow > 0)
+            AppendOverflowTrailer(separator, overflow, overflowSuffix);
+    }
+
+    private void AppendJoinMaxItems<T, TFormatter>(
+        ReadOnlySpan<char> separator,
+        IEnumerable<T> values,
+        TFormatter formatter,
+        int maxItems,
+        ReadOnlySpan<char> overflowSuffix
+    )
+        where TFormatter : struct, IValueStringBuilderFormatter<T>
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxItems);
+        int count = 0;
+        int overflow = 0;
+        foreach (T item in values)
+        {
+            if (count < maxItems)
+            {
+                if (count > 0)
+                    Append(separator);
+                formatter.Append(ref this, item);
+            }
+            else
+            {
+                overflow++;
+            }
+
+            count++;
+        }
+
+        if (overflow > 0)
+            AppendOverflowTrailer(separator, overflow, overflowSuffix);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

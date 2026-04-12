@@ -246,6 +246,52 @@ public sealed class ValueStringBuilderTests
         await Assert.That(Build()).IsEqualTo("00FF" + Environment.NewLine);
     }
 
+    [Test]
+    public async Task AppendScopedSpan_FromRefHelper_AppendsCopiedText()
+    {
+        static string Build()
+        {
+            Span<char> initialBuffer = stackalloc char[16];
+            var vsb = new ValueStringBuilder(initialBuffer);
+
+            Span<char> prefix = stackalloc char[6];
+            "prefix".AsSpan().CopyTo(prefix);
+
+            AppendPrefix(ref vsb, prefix);
+            return vsb.ToString();
+        }
+
+        static void AppendPrefix(ref ValueStringBuilder vsb, scoped ReadOnlySpan<char> prefix)
+        {
+            vsb.Append(prefix);
+        }
+
+        await Assert.That(Build()).IsEqualTo("prefix");
+    }
+
+    [Test]
+    public async Task AppendLineScopedSpan_FromRefHelper_GrowsAndAppendsCopiedText()
+    {
+        static string Build()
+        {
+            Span<char> initialBuffer = stackalloc char[2];
+            var vsb = new ValueStringBuilder(initialBuffer);
+
+            Span<char> prefix = stackalloc char[5];
+            "hello".AsSpan().CopyTo(prefix);
+
+            AppendLinePrefix(ref vsb, prefix);
+            return vsb.ToString();
+        }
+
+        static void AppendLinePrefix(ref ValueStringBuilder vsb, scoped ReadOnlySpan<char> prefix)
+        {
+            vsb.AppendLine(prefix);
+        }
+
+        await Assert.That(Build()).IsEqualTo("hello" + Environment.NewLine);
+    }
+
     // ── WriteTo ───────────────────────────────────────────────────────────────
 
     [Test]
@@ -1070,6 +1116,185 @@ public sealed class ValueStringBuilderTests
         await Assert.That(Build()).IsEqualTo("(0 | 1)");
     }
 
+    [Test]
+    public async Task AppendEnclosedJoin_MaxItems_SpanSeparator_ExactLimit()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendEnclosedJoin(
+                "[".AsSpan(),
+                ", ".AsSpan(),
+                "]".AsSpan(),
+                Yield(1, 2, 3),
+                maxItems: 3,
+                " more".AsSpan()
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[1, 2, 3]");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoin_MaxItems_SpanSeparator_OverflowWithSuffix()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendEnclosedJoin(
+                "[".AsSpan(),
+                ", ".AsSpan(),
+                "]".AsSpan(),
+                Yield(1, 2, 3, 4, 5),
+                maxItems: 3,
+                " more".AsSpan()
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[1, 2, 3, +2 more]");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoin_MaxItems_SpanSeparator_EmptySuffix_JustCount()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendEnclosedJoin(
+                "[".AsSpan(),
+                ", ".AsSpan(),
+                "]".AsSpan(),
+                Yield(1, 2, 3, 4),
+                maxItems: 2,
+                ReadOnlySpan<char>.Empty
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[1, 2, +2]");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoin_MaxItems_CharSeparator_ExactLimit()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendEnclosedJoin("[".AsSpan(), '|', "]".AsSpan(), Yield(1, 2, 3), maxItems: 3, " more".AsSpan());
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[1|2|3]");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoin_MaxItems_CharSeparator_OverflowWithSuffix()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendEnclosedJoin("[".AsSpan(), '|', "]".AsSpan(), Yield(1, 2, 3, 4), maxItems: 2, " more".AsSpan());
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[1|2|+2 more]");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoinFormatter_MaxItems_SpanSeparator_UsesCustomFormatter()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendEnclosedJoin(
+                "(".AsSpan(),
+                " | ".AsSpan(),
+                ")".AsSpan(),
+                Yield(1, 2, 3, 4),
+                new OffsetIntFormatter(10),
+                maxItems: 2,
+                " more".AsSpan()
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("(11 | 12 | +2 more)");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoinFormatter_MaxItems_CharSeparator_UsesCustomFormatter()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[64]);
+            vsb.AppendEnclosedJoin(
+                "(".AsSpan(),
+                '|',
+                ")".AsSpan(),
+                Yield(1, 2, 3),
+                new OffsetIntFormatter(-1),
+                maxItems: 2,
+                " more".AsSpan()
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("(0|1|+1 more)");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoin_MaxItems_EmptySequence_StillWritesEnclosure()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.AppendEnclosedJoin(
+                "[".AsSpan(),
+                ", ".AsSpan(),
+                "]".AsSpan(),
+                Array.Empty<int>(),
+                maxItems: 3,
+                " more".AsSpan()
+            );
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[]");
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoin_MaxItems_Zero_Throws()
+    {
+        static void Act()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendEnclosedJoin(
+                "[".AsSpan(),
+                ", ".AsSpan(),
+                "]".AsSpan(),
+                Yield(1, 2, 3),
+                maxItems: 0,
+                " more".AsSpan()
+            );
+        }
+
+        await Assert.That(Act).Throws<ArgumentOutOfRangeException>();
+    }
+
+    [Test]
+    public async Task AppendEnclosedJoin_MaxItems_Negative_Throws()
+    {
+        static void Act()
+        {
+            var vsb = new ValueStringBuilder(new char[16]);
+            vsb.AppendEnclosedJoin("[".AsSpan(), '|', "]".AsSpan(), Yield(1, 2, 3), maxItems: -1, " more".AsSpan());
+        }
+
+        await Assert.That(Act).Throws<ArgumentOutOfRangeException>();
+    }
+
     // ── AppendJoin<T> delegate overloads ─────────────────────────────────────
 
     [Test]
@@ -1716,6 +1941,117 @@ public sealed class ValueStringBuilderTests
         }
 
         await Assert.That(Build()).IsEqualTo("ab");
+    }
+
+    [Test]
+    public async Task AppendInterpolated_StringAlignment_RightAligns()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            string text = "id";
+            vsb.Append($"[{text, 6}]");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[    id]");
+    }
+
+    [Test]
+    public async Task AppendInterpolated_StringAlignment_LeftAligns()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            string text = "id";
+            vsb.Append($"[{text, -6}]");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[id    ]");
+    }
+
+    [Test]
+    public async Task AppendInterpolated_SpanAlignment_RightAligns()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            ReadOnlySpan<char> text = "id";
+            vsb.Append($"<{text, 4}>");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("<  id>");
+    }
+
+    [Test]
+    public async Task AppendInterpolated_CharAlignment_RightAligns()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            vsb.Append($"[{'X', 4}]");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[   X]");
+    }
+
+    [Test]
+    public async Task AppendInterpolated_FormatAndAlignment_UsesHandlerPadding()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            int value = 255;
+            vsb.Append($"[{value, 6:X2}]");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[    FF]");
+    }
+
+    [Test]
+    public async Task AppendInterpolated_NullStringAlignment_TreatedAsEmptyText()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            string? text = null;
+            vsb.Append($"[{text, 3}]");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[   ]");
+    }
+
+    [Test]
+    public async Task AppendInterpolated_AlignmentNarrowerThanContent_LeavesValueUnchanged()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[32]);
+            string text = "abcdef";
+            vsb.Append($"[{text, 3}]");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[abcdef]");
+    }
+
+    [Test]
+    public async Task AppendInterpolated_AlignmentGrowPath_PreservesOutput()
+    {
+        static string Build()
+        {
+            var vsb = new ValueStringBuilder(new char[2]);
+            string text = "xy";
+            vsb.Append($"[{text, 6}]");
+            return vsb.ToString();
+        }
+
+        await Assert.That(Build()).IsEqualTo("[    xy]");
     }
 
     // ── AppendJoin with maxItems ──────────────────────────────────────────────
