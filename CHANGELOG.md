@@ -6,11 +6,27 @@ This project uses [MinVer](https://github.com/adamralph/minver) for semantic ver
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-04-12
+
+### Added
+
+- **`ValueStringBuilder.AppendEnclosedJoin<T>(..., IEnumerable<T>, int, ReadOnlySpan<char>)`** and matching **`char` separator** overloads — bounded enclosed joins now mirror the 0.8.0 max-count `AppendJoin` APIs, emitting `separator + "+" + overflowCount + overflowSuffix` before the closing suffix when the source exceeds `maxItems`.
+- **`ValueStringBuilder.AppendEnclosedJoin<T, TFormatter>(..., IEnumerable<T>, TFormatter, int, ReadOnlySpan<char>)`** and matching **`char` separator** overloads — formatter-driven enclosed joins now support the same bounded-output behavior without falling back to manual loops.
+- **`ValueStringBuilderHandler.AppendFormatted(..., int alignment)`** overloads for strings, spans, chars, and `ISpanFormattable` values — standard interpolation alignment now works directly against `ValueStringBuilder` handler calls, including format-plus-alignment holes such as `$"{value,6:X2}"`.
+
+### Changed
+
+- **`ValueStringBuilder.Append(scoped ReadOnlySpan<char>)`** and **`ValueStringBuilder.AppendLine(scoped ReadOnlySpan<char>)`** now express their non-escaping copy semantics directly in the public signature, enabling the tested `ref ValueStringBuilder` + `scoped ReadOnlySpan<char>` helper pattern to compile without changing runtime behavior.
+
+### Documentation
+
+- README examples, the generated public API snapshot, and the ref-safety planning notes were refreshed for the 0.9.0 surface and terminology.
+
 ## [0.8.0] - 2026-04-12
 
 ### Added
 
-- **`ValueStringBuilderHandler`** — `[InterpolatedStringHandler]` ref struct that enables `sb.Append($"...")` and `sb.AppendLine($"...")` to write directly into the builder without allocating a temporary string. Each literal segment and formatted hole is appended immediately during handler construction via a captured `ref` to the builder.
+- **`ValueStringBuilderHandler`** — `[InterpolatedStringHandler]` ref struct that enables `sb.Append($"...")` and `sb.AppendLine($"...")` to write directly into the builder without allocating a temporary string. Each literal segment and formatted hole is appended immediately through a by-value builder copy that is copied back at the compiler terminus.
 - **`ValueStringBuilder.Append(ref ValueStringBuilderHandler)`** and **`ValueStringBuilder.AppendLine(ref ValueStringBuilderHandler)`** — compiler terminus overloads that accept the handler; the `AppendLine` variant appends the trailing newline after all hole writes.
 - **`ValueStringBuilder.Append(char, int)`** — appends a character repeated `count` times. Eliminates manual indentation loops and any `new string(c, n)` heap allocations at call sites.
 - **`ValueStringBuilder.AppendLine(char, int)`** — companion to `Append(char, int)` that also appends a platform newline; collapses horizontal-rule separator patterns from a two-call `Append` + `AppendLine()` sequence to a single call.
