@@ -36,8 +36,8 @@ public ref struct ValueStringBuilderHandler
     /// </summary>
     /// <param name="literalLength">Total character count of all literal segments — used as a pre-grow hint.</param>
     /// <param name="formattedCount">Number of interpolation holes — required by the handler protocol.</param>
-    /// <param name="vsb">The target builder. Its current state is copied into this handler.</param>
-    public ValueStringBuilderHandler(int literalLength, int formattedCount, ref ValueStringBuilder vsb)
+    /// <param name="vsb">The target builder. Its current state is copied into this handler by value.</param>
+    public ValueStringBuilderHandler(int literalLength, int formattedCount, ValueStringBuilder vsb)
     {
         _vsb = vsb;
         if (literalLength > 0)
